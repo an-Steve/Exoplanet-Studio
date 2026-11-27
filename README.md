@@ -136,6 +136,7 @@ Les traces authentiques sont enregistrées dans [`scenarios/scenarios.md`](scena
 ```
   Pour lancer et accéder à l'interface Streamlit (src/app.py) :
   1. Ouvre un terminal PowerShell dans le dossier du projet :
+
     cd C:\Users\anton\Desktop\Master2IA\MiniProjetDatavizIA
 
   2. Lance l'application avec l'environnement virtuel déjà configuré (.venv) :
