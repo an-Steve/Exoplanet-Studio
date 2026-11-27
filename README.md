@@ -2,6 +2,7 @@
 
 **Agentic DataViz** et **Agentic AI** · Master 2 I2A · Université Paris 8  
 **Domaine :** Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*)
+<img width="1917" height="882" alt="image" src="https://github.com/user-attachments/assets/c77be1ac-2360-478e-b1cf-9d1c0d7d0260" />
 
 ---
 
