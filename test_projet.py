@@ -1,0 +1,715 @@
+"""Tests unitaires déterministes (sans appel LLM) des briques critiques du projet."""
+from __future__ import annotations
+
+import inspect
+import sys
+import tempfile
+from pathlib import Path
+
+import pandas as pd
+
+RACINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RACINE / "src"))
+
+import graph  # noqa: E402
+import i18n  # noqa: E402
+import mcp_server  # noqa: E402
+import rag  # noqa: E402
+import ui_about  # noqa: E402
+import ui_assistant  # noqa: E402
+import ui_explorer  # noqa: E402
+import ui_home  # noqa: E402
+import theme  # noqa: E402
+from viz_pipeline import (  # noqa: E402
+    Recommandation,
+    executer_isole,
+    exporter_dashboard,
+    extraire_code,
+    resumer,
+)
+
+
+def test_dataset_exigences():
+    df = pd.read_csv(RACINE / "data" / "exoplanets.csv")
+    assert len(df) >= 1000, f"Dataset trop petit : {len(df)}"
+    cols_num = df.select_dtypes(include="number").columns
+    cols_cat = df.select_dtypes(exclude="number").columns
+    assert len(cols_num) >= 3
+    assert len(cols_cat) >= 2
+    print(f"[OK] Dataset conforme : {len(df)} lignes, {len(cols_num)} num, {len(cols_cat)} cat")
+
+
+def test_corpus_et_decoupage():
+    pages = rag.extraire_textes(RACINE / "data" / "corpus")
+    assert len(pages) >= 20, f"Corpus trop court : {len(pages)} pages"
+    chunks = rag.decouper("A" * 1000 + " " + "B" * 1000, taille=900, recouvrement=180)
+    assert len(chunks) >= 3
+    print(f"[OK] Corpus conforme : {len(pages)} pages extraites")
+
+
+def test_pydantic_cot_ordering():
+    # Le raisonnement (chain-of-thought) doit être le PREMIER champ avant la décision / recommandation
+    route_fields = list(graph.Route.model_fields.keys())
+    assert route_fields[0] == "raisonnement", f"Route fields order: {route_fields}"
+    assert "destination" in route_fields
+
+    reco_fields = list(Recommandation.model_fields.keys())
+    assert reco_fields[0] == "raisonnement", f"Recommandation fields order: {reco_fields}"
+    assert "graphiques" in reco_fields
+    print("[OK] Modèles Pydantic : champ `raisonnement` placé en premier (Route & Recommandation)")
+
+
+def test_isolation_code():
+    df = pd.read_csv(RACINE / "data" / "exoplanets.csv").head(50)
+    attaques = [
+        "import os\nos.listdir('.')\nfigures = []",
+        "import sys\nfigures = []",
+        "open('secret.txt', 'w').write('x')\nfigures = []",
+        "__import__('os').system('echo hi')\nfigures = []",
+        "().__class__.__bases__[0].__subclasses__()\nfigures = []",
+        "import subprocess\nfigures = []",
+        "secret = pd.read_csv('/etc/passwd')\nfigures = []",
+    ]
+    for code in attaques:
+        figs, err = executer_isole(code, df)
+        assert figs is None and err is not None, f"Code dangereux non bloqué : {code}"
+
+    # Code Plotly légitime (même avec boilerplate `df = pd.read_csv(...)` et `fig.show()` neutralisés)
+    code_ok = (
+        "import plotly.express as px\n"
+        "df = pd.read_csv('path_to_your_dataset.csv')\n"
+        "fig = px.histogram(df.dropna(subset=['pl_rade']), x='pl_rade', title='Rayon')\n"
+        "figures = [fig]\n"
+        "for f in figures:\n"
+        "    f.show()\n"
+    )
+    figs, err = executer_isole(code_ok, df)
+    assert err is None and figs is not None and len(figs) == 1
+    print("[OK] Exécution isolée bloque toutes les attaques et exécute Plotly correctement")
+
+
+def test_extraction_et_resume():
+    df = pd.read_csv(RACINE / "data" / "exoplanets.csv")
+    r = resumer(df, max_lignes=5)
+    assert "6473 lignes" in r
+    assert "pl_rade" in r
+    assert len(r) < 12000, "Résumé trop long pour la fenêtre de contexte"
+
+    extrait = extraire_code("Voici le code :\n```python\nfigures = []\n```\nFin.")
+    assert extrait == "figures = []"
+    print(f"[OK] Résumé compact ({len(r)} caractères) et extraction fiable")
+
+
+def test_outils_mcp_contrats():
+    # Bornage et gestion d'erreur lisible (aucune exception levée)
+    r1 = mcp_server.resumer_dataset(max_lignes=999)
+    assert "15 lignes" in r1
+    r2 = mcp_server.statistiques("colonne_inexistante", "mean")
+    assert r2.startswith("Erreur :")
+    r3 = mcp_server.statistiques("pl_rade", "operation_interdite")
+    assert r3.startswith("Erreur :")
+    r4 = mcp_server.statistiques("discoverymethod", "mean")
+    assert r4.startswith("Erreur :")
+    r5 = mcp_server.statistiques("pl_rade", "mean", groupe_par="discoverymethod")
+    assert "Transit" in r5
+    r6 = mcp_server.filtrer_et_compter("pl_rade", "<", "2")
+    assert "exoplanètes" in r6
+    print("[OK] Contrats des outils MCP vérifiés (bornage + erreurs lisibles)")
+
+
+def test_export_dashboard_tmp(tmp_path: Path | None = None):
+    df = pd.read_csv(RACINE / "data" / "exoplanets.csv").head(100)
+    code = (
+        "f1 = px.histogram(df.dropna(subset=['pl_rade']), x='pl_rade', title='F1')\n"
+        "f2 = px.scatter(df.dropna(subset=['pl_orbper', 'pl_rade']), x='pl_orbper', y='pl_rade', title='F2')\n"
+        "figures = [f1, f2]\n"
+    )
+    figs, err = executer_isole(code, df)
+    assert err is None and len(figs) == 2
+    base_dir = tmp_path if tmp_path is not None else Path(tempfile.gettempdir())
+    out = base_dir / "_test_dashboard.html"
+    chemin = exporter_dashboard(figs, chemin=str(out))
+    contenu = Path(chemin).read_text(encoding="utf-8")
+    assert "2 figure(s) interactive(s)" in contenu
+    out.unlink(missing_ok=True)
+    print("[OK] Export HTML multi-figures vérifié")
+
+
+def test_ui_conformite_et_capture():
+    # 1. Assistant IA branché sur LangGraph + Command(resume=...)
+    src_asst = inspect.getsource(ui_assistant)
+    assert "construire_graphe" in src_asst
+    assert "Command(resume=" in src_asst
+    assert "__interrupt__" in src_asst
+
+    # 2. Explorateur visuel intègre le générateur automatique de dashboard IA
+    src_exp = inspect.getsource(ui_explorer)
+    assert "pipeline_detaille" in src_exp
+    assert "exporter_dashboard" in src_exp
+    assert '"ai_dashboard"' in src_exp
+
+    # 3. Informations sur le dataset : lien TAP direct, corpus & capture PNG valide
+    assert "exoplanetarchive.ipac.caltech.edu/TAP/sync" in ui_about.NASA_TAP_CSV_URL
+    assert len(ui_about.CORPUS_SOURCES) == 4
+    df = pd.read_csv(RACINE / "data" / "exoplanets.csv")
+    png_bytes = ui_about._render_dataset_capture_png.__wrapped__(df, "fr")
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n" and len(png_bytes) > 10_000
+
+    # 4. Parité complète des clés de traduction sur les 3 langues proposées (FR, EN, TA)
+    assert list(i18n.SUPPORTED_LANGUAGES.keys()) == ["fr", "en", "ta"], (
+        f"Seules FR/EN/TA doivent être proposées : {list(i18n.SUPPORTED_LANGUAGES.keys())}"
+    )
+    assert [(c, f, n) for c, f, n in i18n.LANGUAGE_OPTIONS] == [
+        ("fr", "🇫🇷", "Français"),
+        ("en", "🇬🇧", "English"),
+        ("ta", "🇱🇰", "தமிழ்"),
+    ]
+    fr_keys = set(i18n.TRANSLATIONS["fr"].keys())
+    for code in i18n.SUPPORTED_LANGUAGES:
+        lang_keys = set(i18n.TRANSLATIONS[code].keys())
+        assert fr_keys == lang_keys, f"Clés i18n divergentes ({code}) : FR-L={fr_keys - lang_keys}, L-FR={lang_keys - fr_keys}"
+        # Vérifie que le dictionnaire des variables fonctionne dans chaque langue
+        dict_df = i18n.build_variable_dictionary(df, lang=code)
+        assert len(dict_df) == 24
+
+    # 5. Page Accueil, avatar utilisateur amélioré & animation d'attente
+    assert callable(ui_home.render_home)
+    home_src = inspect.getsource(ui_home)
+    assert "_select_featured_archives" in home_src and "question_preremplie" in home_src
+    for code in i18n.SUPPORTED_LANGUAGES:
+        step1_txt = i18n.t("home_guide_step1_desc", code)
+        assert "Español" not in step1_txt and "Deutsch" not in step1_txt and "Italiano" not in step1_txt
+    user_png = theme.get_user_avatar_png_bytes.__wrapped__(128)
+    assert user_png[:8] == b"\x89PNG\r\n\x1a\n" and len(user_png) > 2_000
+    wait_html = theme.render_waiting_animation_html("Test", "Step")
+    assert "ai-wait-card" in wait_html and "ai-wait-orbit" in wait_html
+    assert "(LangGraph & MCP)" not in i18n.t("assistant_title", "fr")
+    print(
+        f"[OK] UI conforme (Accueil + LangGraph HITL + Dashboard IA Explorer + Capture PNG {len(png_bytes)} octets "
+        f"+ {len(i18n.SUPPORTED_LANGUAGES)} langues × {len(fr_keys)} clés)"
+    )
+
+
+def test_assistant_conversationnel_et_relance():
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    # 1. Les prompts système exigent 2 ou 3 questions de relance au format [[...]] aux amorces variées
+    for prompt in (graph.SYSTEM_PROMPT_DOC, graph.SYSTEM_PROMPT_ANALYSE):
+        assert "[[Tu aimerais savoir" in prompt
+        assert "[[Tu voudrais que je t'explique" in prompt
+        assert "2 ou 3" in prompt
+
+    # 2. Extraction propre des 2-3 relances [[...]] et séparation du corps
+    ex_valid = (
+        "La Lune ne change pas vraiment de forme : ce sont les phases lunaires.\n\n"
+        "[[Tu aimerais savoir pourquoi la Lune s'éloigne de la Terre ?]]\n"
+        "[[Tu voudrais que je t'explique comment se forment les éclipses ?]]"
+    )
+    res_valid = graph._assurer_relance_formatee(ex_valid, demande="Pourquoi la Lune change-t-elle de forme ?")
+    corps, relances = graph.extraire_relances(res_valid)
+    assert "phases lunaires" in corps and "[[" not in corps and "]]" not in corps
+    assert relances == [
+        "Tu aimerais savoir pourquoi la Lune s'éloigne de la Terre ?",
+        "Tu voudrais que je t'explique comment se forment les éclipses ?",
+    ]
+
+    # 3. Maximum 3 relances conservées et déduplication
+    ex_many = (
+        "Réponse détaillée.\n\n"
+        "[[Tu aimerais savoir comment fonctionne la méthode des transits ?]]\n"
+        "[[Tu voudrais que je t'explique le fossé des rayons de Fulton ?]]\n"
+        "[[Tu serais curieux de savoir quelles planètes sont en zone habitable ?]]\n"
+        "[[Tu veux découvrir la planète la plus proche de la Terre ?]]"
+    )
+    res_many = graph._assurer_relance_formatee(ex_many, demande="Parle-moi des exoplanètes")
+    _, relances_many = graph.extraire_relances(res_many)
+    assert len(relances_many) == 3
+
+    # 4. Repli garanti vers 2-3 relances variées si le modèle oublie ou met une relance générique
+    res_missing = graph._assurer_relance_formatee(
+        "La table pscomppars regroupe une ligne par exoplanète confirmée.",
+        demande="C'est quoi pscomppars ?",
+        branche="documentation",
+        llm=None,
+    )
+    _, relances_missing = graph.extraire_relances(res_missing)
+    assert 2 <= len(relances_missing) <= 3
+    assert all("autre chose" not in q.lower() for q in relances_missing)
+
+    res_generic = graph._assurer_relance_formatee(
+        "La table pscomppars regroupe une ligne par exoplanète confirmée.\n\n[[Autre chose ?]]",
+        demande="C'est quoi pscomppars ?",
+        branche="documentation",
+        llm=None,
+    )
+    _, relances_generic = graph.extraire_relances(res_generic)
+    assert 2 <= len(relances_generic) <= 3
+    assert all("autre chose" not in q.lower() for q in relances_generic)
+
+    # 5. Compatibilité avec un ancien format <u><strong>...</strong></u> : converti en [[...]] + complété
+    ex_legacy = (
+        "Le transit est la méthode majoritaire.\n\n"
+        "<u><strong>Tu voudrais que je t'explique pourquoi les transits favorisent les orbites courtes ?</strong></u>"
+    )
+    res_legacy = graph._assurer_relance_formatee(ex_legacy, demande="Quelle méthode domine ?", llm=None)
+    corps_leg, relances_leg = graph.extraire_relances(res_legacy)
+    assert "<u>" not in corps_leg
+    assert 2 <= len(relances_leg) <= 3
+    assert relances_leg[0] == "Tu voudrais que je t'explique pourquoi les transits favorisent les orbites courtes ?"
+
+    # 6. Le contexte récent conserve les questions de relance même pour un long message IA
+    long_ai = (
+        "Explication détaillée. " * 40
+        + "\n\n[[Tu aimerais savoir pourquoi la Lune s'éloigne de la Terre ?]]\n"
+        + "[[Tu voudrais que je t'explique comment se forment les éclipses ?]]"
+    )
+    ctx = graph._formater_contexte_recent([AIMessage(content=long_ai), HumanMessage(content="Oui !")], "")
+    assert "comment se forment les éclipses ?" in ctx
+
+    # 7. UI : séparation corps/boutons, échappement Markdown des libellés, sécurité HTML et CSS responsive
+    ui_body, ui_followups = ui_assistant._split_assistant_content({"content": res_valid})
+    assert "phases lunaires" in ui_body and "[[" not in ui_body
+    assert len(ui_followups) == 2
+    assert ui_assistant._escape_button_markdown("Tu aimerais savoir comment évolue pl_rade ?") == (
+        "Tu aimerais savoir comment évolue pl\\_rade ?"
+    )
+    sample_ui = (
+        "Voici `pl_rade < 2` et `<script>` dans le code, hors code <script>alert(1)</script> "
+        "et valeur < 2 R⊕."
+    )
+    safe_ui = ui_assistant._sanitize_assistant_markdown(sample_ui)
+    assert "&lt;script>alert(1)&lt;/script>" in safe_ui
+    assert "`pl_rade < 2`" in safe_ui and "`<script>`" in safe_ui and "valeur < 2 R⊕" in safe_ui
+    src_theme = inspect.getsource(theme)
+    assert "assistant-followups-marker" in src_theme
+    assert "text-decoration: underline" in src_theme
+    assert "@media (max-width: 640px)" in src_theme
+
+    # 8. Nettoyage vocal TTS : aucune balise [[...]] ou HTML lue à voix haute
+    spoken = ui_assistant._clean_text_for_speech(res_valid, "fr")
+    assert "[[" not in spoken and "]]" not in spoken and "<u>" not in spoken
+    assert "phases lunaires" in spoken
+
+    # 9. Boucle asyncio persistante : évite `Event loop is closed` sur les tours successifs
+    from viz_pipeline import Graphique, proposer_relances_graphiques
+
+    src_asst = inspect.getsource(ui_assistant)
+    assert "_get_background_loop" in src_asst
+    assert "run_coroutine_threadsafe" in src_asst
+    assert "loop.run_forever()" in src_asst
+    assert "event loop is closed" in src_asst.lower()
+
+    # 10. Explorateur visuel : 2-3 relances graphiques complémentaires, variées et cliquables
+    reco_sample = Recommandation(
+        raisonnement="Analyse des découvertes par année et méthode.",
+        graphiques=[
+            Graphique(
+                type="line",
+                x="disc_year",
+                y=None,
+                couleur="discoverymethod",
+                titre="Découvertes par année",
+                justification="Montre la progression historique.",
+            )
+        ],
+        relances_graphiques=[
+            "[[Autre chose ?]]",
+            "[[Tu aimerais voir la distribution des températures d'équilibre (pl_eqt) par méthode de découverte ?]]",
+        ],
+    )
+    rel_fr = proposer_relances_graphiques(demande="Évolution annuelle disc_year", reco=reco_sample, lang="fr")
+    assert 2 <= len(rel_fr) <= 3
+    assert all("autre chose" not in q.lower() for q in rel_fr)
+    assert all("disc_year" not in q.lower() for q in rel_fr)
+    assert rel_fr[0] == "Tu aimerais voir la distribution des températures d'équilibre (pl_eqt) par méthode de découverte ?"
+
+    rel_en = proposer_relances_graphiques(demande="Mass radius scatter", reco=None, lang="en")
+    assert len(rel_en) == 3
+    assert all(q.endswith("?") for q in rel_en)
+
+    src_exp = inspect.getsource(ui_explorer)
+    assert "assistant-followups-marker" in src_exp
+    assert "relances_graphiques" in src_exp
+
+    # 11. Navigation latérale (4 icônes Material), sélecteur de langue (3 boutons >= 44px) & thème WCAG >= 4.5:1
+    app_src = (RACINE / "src" / "app.py").read_text(encoding="utf-8")
+    for icon_tok in (":material/home:", ":material/chat:", ":material/bar_chart:", ":material/database:"):
+        assert icon_tok in app_src, f"Icône manquante dans src/app.py : {icon_tok}"
+    assert "sidebar-nav-marker" in app_src and "sidebar-nav-marker" in src_theme
+    assert "gap: 8px" in src_theme and "font-size: 20px" in src_theme
+    assert "sidebar_lang_btn_" in app_src and "sidebar_lang_widget" not in app_src
+    assert "st.toggle(" not in app_src and 't("sidebar_show_sources"' not in app_src
+    assert "_ICON_UNIV" not in app_src and "univ-paris8" not in app_src and "personal_university" not in app_src
+    assert "personal-link-btn.univ" not in src_theme
+    assert all("paris 8" not in i18n.t("personal_role", c).lower() for c in i18n.SUPPORTED_LANGUAGES)
+    assert ui_assistant.SHOW_SOURCES_AND_CALCULATIONS is True
+    assert 'st.session_state.get("show_sources"' not in src_asst
+    assert "_load_saved_lang" in app_src and "_save_lang_pref" in app_src
+    assert "_load_saved_theme" in app_src and "_save_theme_pref" in app_src
+    assert ":material/light_mode:" in app_src and ":material/dark_mode:" in app_src
+    assert 'icon_position="right"' in app_src
+    assert "sidebar-lang-marker" in app_src and "sidebar-lang-marker" in src_theme
+    assert "sidebar-theme-marker" in app_src and "sidebar-theme-marker" in src_theme
+    assert "themeIconSwap" in src_theme
+    assert "min-height: 44px" in src_theme and ":focus-visible" in src_theme
+    assert "filter: invert(0.93)" not in src_theme, "Ne pas inverser stJson sur fond déjà clair"
+    for sp_var in ("--space-sm:", "--space-md:", "--space-card:", "--space-lg:"):
+        assert sp_var in src_theme, f"Variable CSS d'espacement manquante : {sp_var}"
+
+    # Vérification mathématique du contraste WCAG 2.1 (>= 4.5:1) sur tous les couples texte/fond (sombre & clair)
+    def _rel_lum(hex_c: str) -> float:
+        h = hex_c.lstrip("#")
+        rgb = [int(h[i : i + 2], 16) / 255.0 for i in (0, 2, 4)]
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    def _contrast(c1: str, c2: str) -> float:
+        l1, l2 = _rel_lum(c1), _rel_lum(c2)
+        hi, lo = max(l1, l2), min(l1, l2)
+        return (hi + 0.05) / (lo + 0.05)
+
+    for mode_name, tk in theme.THEME_TOKENS.items():
+        for bg_key in ("bg_app", "bg_sidebar", "bg_card", "bg_card_elevated", "bg_input"):
+            for fg_key in ("text_primary", "text_secondary", "text_muted", "accent_text", "secondary_text"):
+                ratio = _contrast(tk[fg_key], tk[bg_key])
+                assert ratio >= 4.5, f"Contraste WCAG insuffisant ({mode_name}: {fg_key} sur {bg_key} = {ratio:.2f}:1)"
+        btn_ratio = _contrast(tk["accent_btn_fg"], tk["accent_btn_bg"])
+        assert btn_ratio >= 4.5, f"Contraste bouton primaire insuffisant ({mode_name}: {btn_ratio:.2f}:1)"
+
+    print(
+        "[OK] Assistant IA, boucle asyncio, relances Explorateur, Navigation, langue et contraste WCAG (>= 4.5:1) vérifiés"
+    )
+
+
+def test_assistant_wait_timer():
+    # 1. Formatage exact : `0.8 s` sous 60 s, `1 min 12 s` au-delà
+    assert ui_assistant.format_wait_duration(0.0) == "0.0 s"
+    assert ui_assistant.format_wait_duration(0.8) == "0.8 s"
+    assert ui_assistant.format_wait_duration(2.44) == "2.4 s"
+    assert ui_assistant.format_wait_duration(59.9) == "59.9 s"
+    assert ui_assistant.format_wait_duration(59.96) == "1 min 0 s"
+    assert ui_assistant.format_wait_duration(60.0) == "1 min 0 s"
+    assert ui_assistant.format_wait_duration(72.3) == "1 min 12 s"
+    assert ui_assistant.format_wait_duration(125.0) == "2 min 5 s"
+
+    # 2. Rendu HTML du message utilisateur : en direct, terminé, en échec, et sans chrono
+    live_html = ui_assistant._render_user_message_html(
+        "Combien d'exoplanètes <script> ?",
+        lang="fr",
+        timestamp="2026-11-27T13:10:00",
+        wait_time_s=2.4,
+        running=True,
+        failed=False,
+    )
+    assert "chat-user-row" in live_html and "chat-wait-badge" in live_html and "chat-wait-dot" in live_html
+    assert "2.4 s" in live_html and "&lt;script&gt;" in live_html and "<script>" not in live_html
+
+    done_html = ui_assistant._render_user_message_html(
+        "Quelle planète ?",
+        lang="en",
+        wait_time_s=0.8,
+        running=False,
+        failed=False,
+    )
+    assert "chat-wait-badge" in done_html and "chat-wait-dot" not in done_html and "0.8 s" in done_html
+
+    for code, expected_fail in (("fr", "Échec"), ("en", "Failed"), ("ta", "தோல்வி")):
+        err_html = ui_assistant._render_user_message_html(
+            "Question timeout",
+            lang=code,
+            wait_time_s=72.0,
+            running=False,
+            failed=True,
+        )
+        assert "chat-wait-badge error" in err_html
+        assert "1 min 12 s" in err_html and expected_fail in err_html
+
+    no_timer_html = ui_assistant._render_user_message_html("Ancienne question", lang="fr")
+    assert "chat-user-row" in no_timer_html and "chat-wait-badge" not in no_timer_html
+
+    # 3. Mise à jour temps réel (~100 ms), persistance historique et CSS responsive sombre/clair
+    src_asst = inspect.getsource(ui_assistant)
+    assert "time.perf_counter()" in src_asst
+    assert "now - last_tick >= 0.1" in src_asst
+    assert "_store_user_wait_time" in src_asst and '"wait_time_s"' in src_asst and '"wait_status"' in src_asst
+    src_theme = inspect.getsource(theme)
+    assert "--wait-green-text:" in src_theme and ".chat-user-row" in src_theme and ".chat-wait-badge" in src_theme
+    assert "flex-direction: column" in src_theme
+    print("[OK] Chronomètre temps d'attente Assistant IA (live 100 ms, format s/min, échec, FR/EN/TA, responsive) vérifié")
+
+
+def test_sidebar_avatar_picker():
+    # 1. Catalogue complet (avatar actuel par défaut + Astronaute, Scientifique, Nœud papillon, Éclair, Papillon, Fusée, Robot, Lune)
+    catalog_fr = theme.get_user_avatar_catalog(lambda k: i18n.t(k, "fr"))
+    ids = [a["id"] for a in catalog_fr]
+    assert ids[0] == "default"
+    for expected in ("astronaut", "scientist", "bowtie", "lightning", "butterfly", "rocket", "robot", "moon"):
+        assert expected in ids, f"Avatar manquant : {expected}"
+    assert catalog_fr[0]["uri"].startswith("data:image/png;base64,")
+    for av in catalog_fr[1:]:
+        assert av["uri"].startswith("data:image/svg+xml;base64,")
+        assert av["label"].strip()
+
+    # 2. Traductions FR / EN / TA et libellé d'accessibilité FR exact
+    assert i18n.t("avatar_change_aria", "fr") == "Changer d'avatar"
+    for code in i18n.SUPPORTED_LANGUAGES:
+        cat = theme.get_user_avatar_catalog(lambda k, c=code: i18n.t(k, c))
+        assert len(cat) == 9 and all(a["label"] for a in cat)
+
+    # 3. Intégration barre latérale : bouton (+) réel, panneau flottant fixed + z-index, localStorage, clavier, 44px mobile
+    app_src = (RACINE / "src" / "app.py").read_text(encoding="utf-8")
+    assert 'class="avatar-plus-btn"' in app_src
+    assert 'aria-label="{avatar_aria}"' in app_src
+    assert "exoplanet_studio_user_avatar" in app_src
+    assert "localStorage.getItem" in app_src and "localStorage.setItem" in app_src
+    assert 'ev.key === "Escape"' in app_src
+    assert 'setAttribute("role", "radiogroup")' in app_src and 'setAttribute("role", "radio")' in app_src
+    assert "findChatUserAvatarImgs" in app_src and "syncChatAvatars" in app_src and "MutationObserver" in app_src
+
+    theme_src = inspect.getsource(theme)
+    assert "#exo-avatar-picker-panel" in theme_src
+    assert "position: fixed;" in theme_src and "z-index: 999999;" in theme_src
+    assert "width: 20px;" in theme_src and "height: 20px;" in theme_src
+    assert "width: 44px;" in theme_src and "height: 44px;" in theme_src
+    assert "min-height: 48px;" in theme_src
+    assert "transition: opacity 0.24s ease, transform 0.24s ease;" in theme_src
+    print("[OK] Sélecteur d'avatar latéral (badge +, 9 avatars, panneau flottant, localStorage, clavier, mobile 44px) vérifié")
+
+
+def test_archives_nasa():
+    import io
+    from unittest.mock import MagicMock, patch
+    from PIL import Image
+
+    import archives_store
+    import ui_archives
+
+    def _make_img_bytes(fmt: str, color: tuple[int, int, int] = (40, 120, 210), size: tuple[int, int] = (320, 200)) -> bytes:
+        img = Image.new("RGB", size, color)
+        buf = io.BytesIO()
+        img.save(buf, format=fmt)
+        return buf.getvalue()
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        base = Path(tmp_dir) / "archives"
+
+        # 1. Validation des formats (JPG, PNG, WebP acceptés ; GIF/corrompu et > 10 Mo refusés)
+        for fmt in ("JPEG", "PNG", "WEBP"):
+            info = archives_store.validate_and_inspect_image(_make_img_bytes(fmt))
+            assert info["format"] == fmt
+
+        gif_bytes = _make_img_bytes("GIF")
+        try:
+            archives_store.validate_and_inspect_image(gif_bytes)
+            raise AssertionError("GIF aurait dû être refusé")
+        except archives_store.ArchiveError as exc:
+            assert exc.code == "invalid_format"
+
+        try:
+            archives_store.validate_and_inspect_image(b"not-an-image")
+            raise AssertionError("Octets invalides auraient dû être refusés")
+        except archives_store.ArchiveError as exc:
+            assert exc.code == "invalid_format"
+
+        try:
+            archives_store.validate_and_inspect_image(b"x" * (archives_store.MAX_FILE_SIZE_BYTES + 1))
+            raise AssertionError("Fichier > 10 Mo aurait dû être refusé")
+        except archives_store.ArchiveError as exc:
+            assert exc.code == "file_too_large"
+
+        # 2. Validation URL et préservation systématique du crédit NASA
+        assert archives_store.ensure_nasa_credit("") == "NASA"
+        assert archives_store.ensure_nasa_credit("JPL-Caltech") == "NASA / JPL-Caltech"
+        assert archives_store.ensure_nasa_credit("Image : NASA / ESA") == "NASA / ESA"
+        for bad_url in ("", "ftp://nasa.gov/a.jpg", "javascript:alert(1)", "http://localhost/x.png", "not a url"):
+            try:
+                archives_store.validate_url(bad_url)
+                raise AssertionError(f"URL invalide non bloquée : {bad_url}")
+            except archives_store.ArchiveError as exc:
+                assert exc.code == "invalid_url"
+
+        # 3. Ajout par import local (stockage séparé + miniature WebP + détection de doublon)
+        png_data = _make_img_bytes("PNG", color=(12, 95, 180))
+        it1 = archives_store.add_archive_from_upload(
+            raw_bytes=png_data,
+            original_filename="kepler186f.png",
+            title="Kepler-186 f",
+            description="Vue d'artiste NASA",
+            tags=["exoplanetes", "Kepler"],
+            source_url="https://images.nasa.gov/details/PIA17999",
+            credit="JPL-Caltech",
+            base_dir=base,
+        )
+        assert "NASA" in it1["credit"]
+        assert it1["source_url"] == "https://images.nasa.gov/details/PIA17999"
+        assert (base / it1["filename"]).exists()
+        assert (base / "thumbs" / it1["thumb_filename"]).exists()
+        assert (base / "metadata.json").exists()
+        assert ui_archives.get_thumbnail_data_uri(it1, base_dir=base).startswith("data:image/webp;base64,")
+
+        # Doublon binaire (SHA-256)
+        try:
+            archives_store.add_archive_from_upload(
+                raw_bytes=png_data,
+                original_filename="kepler_copy.png",
+                title="Copie",
+                base_dir=base,
+            )
+            raise AssertionError("Doublon binaire non détecté")
+        except archives_store.ArchiveError as exc:
+            assert exc.code == "duplicate_image"
+
+        # 4. Ajout par URL NASA (mock HTTP : succès, 404 inaccessible, 429 quota)
+        jpg_data = _make_img_bytes("JPEG", color=(180, 90, 40))
+
+        def _fake_get(url, **kwargs):
+            resp = MagicMock()
+            if "404" in url:
+                resp.status_code = 404
+            elif "429" in url:
+                resp.status_code = 429
+                resp.text = "OVER_RATE_LIMIT"
+            elif "images-api.nasa.gov/search" in url:
+                resp.status_code = 200
+                resp.json.return_value = {
+                    "collection": {
+                        "metadata": {"total_hits": 1},
+                        "items": [
+                            {
+                                "href": "https://images-assets.nasa.gov/image/PIA21424/collection.json",
+                                "data": [
+                                    {
+                                        "nasa_id": "PIA21424",
+                                        "title": "TRAPPIST-1 System",
+                                        "description": "Seven Earth-sized exoplanets.",
+                                        "center": "JPL",
+                                        "keywords": ["exoplanet", "Spitzer"],
+                                        "date_created": "2017-02-22T00:00:00Z",
+                                    }
+                                ],
+                                "links": [
+                                    {
+                                        "rel": "preview",
+                                        "href": "https://images-assets.nasa.gov/image/PIA21424/PIA21424~thumb.jpg",
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                }
+            elif "collection.json" in url:
+                resp.status_code = 200
+                resp.json.return_value = [
+                    "https://images-assets.nasa.gov/image/PIA21424/PIA21424~medium.jpg"
+                ]
+            else:
+                resp.status_code = 200
+                resp.headers = {"Content-Length": str(len(jpg_data))}
+                resp.iter_content = lambda chunk_size=65536: [jpg_data]
+            resp.__enter__ = lambda s: s
+            resp.__exit__ = lambda s, *a: False
+            return resp
+
+        with patch("archives_store.requests.get", side_effect=_fake_get):
+            it2 = archives_store.add_archive_from_url(
+                image_url="https://images-assets.nasa.gov/image/JWST/jwst~medium.jpg",
+                title="JWST Deep Field",
+                description="Première image infrarouge JWST",
+                tags=["telescopes"],
+                base_dir=base,
+            )
+            assert it2["origin"] == "url"
+            assert it2["source_url"] == "https://images-assets.nasa.gov/image/JWST/jwst~medium.jpg"
+
+            # Erreur image inaccessible (404)
+            try:
+                archives_store.add_archive_from_url(
+                    image_url="https://images-assets.nasa.gov/image/404.jpg",
+                    base_dir=base,
+                )
+                raise AssertionError("HTTP 404 aurait dû lever unreachable_image")
+            except archives_store.ArchiveError as exc:
+                assert exc.code == "unreachable_image"
+
+            # Erreur quota API (429)
+            try:
+                archives_store.add_archive_from_url(
+                    image_url="https://images-assets.nasa.gov/image/429.jpg",
+                    base_dir=base,
+                )
+                raise AssertionError("HTTP 429 aurait dû lever api_quota")
+            except archives_store.ArchiveError as exc:
+                assert exc.code == "api_quota"
+
+            # 5. Recherche NASA Image Library & archivage résultat
+            search_res = archives_store.search_nasa_library("exoplanet")
+            assert search_res["total_hits"] == 1
+            assert search_res["items"][0]["nasa_id"] == "PIA21424"
+            assert search_res["items"][0]["source_url"] == "https://images.nasa.gov/details/PIA21424"
+
+            webp_data = _make_img_bytes("WEBP", color=(20, 160, 140))
+            jpg_data = webp_data  # distinct content for PIA21424
+            it3 = archives_store.add_archive_from_nasa_result(search_res["items"][0], base_dir=base)
+            assert it3["nasa_id"] == "PIA21424"
+            assert it3["source_url"] == "https://images.nasa.gov/details/PIA21424"
+            assert "NASA" in it3["credit"]
+
+            # Doublon par nasa_id
+            try:
+                archives_store.add_archive_from_nasa_result(search_res["items"][0], base_dir=base)
+                raise AssertionError("Doublon nasa_id non détecté")
+            except archives_store.ArchiveError as exc:
+                assert exc.code == "duplicate_image"
+
+        # 6. Filtrage par tag, édition des métadonnées et suppression complète
+        all_items = archives_store.load_archive_items(base)
+        assert len(all_items) == 3
+        assert len(archives_store.filter_archive_items(all_items, "telescopes")) == 2
+        assert len(archives_store.filter_archive_items(all_items, "exoplanetes")) == 2
+        assert len(archives_store.filter_archive_items(all_items, "missions")) == 1
+
+        edited = archives_store.update_archive_item(
+            it1["id"],
+            title="Kepler-186 f (édité)",
+            description="Description mise à jour",
+            tags=["exoplanetes", "missions", "zone habitable"],
+            credit="Ames Research Center",
+            base_dir=base,
+        )
+        assert edited["title"] == "Kepler-186 f (édité)"
+        assert "NASA" in edited["credit"]
+        assert "zone habitable" in edited["tags"]
+
+        assert archives_store.delete_archive_item(it1["id"], base_dir=base) is True
+        assert not (base / it1["filename"]).exists()
+        assert not (base / "thumbs" / it1["thumb_filename"]).exists()
+        assert len(archives_store.load_archive_items(base)) == 2
+
+    # 7. Intégration dans ui_about (en bas de page, aucune nouvelle page dans app.py, lazy loading, 3 langues)
+    about_src = inspect.getsource(ui_about.render_about)
+    assert "render_archives_section()" in about_src
+    assert about_src.rstrip().endswith("render_archives_section()")
+    app_src = (RACINE / "src" / "app.py").read_text(encoding="utf-8")
+    assert "st.navigation([page_home, page_assistant, page_explorer, page_about]" in app_src
+    archives_ui_src = inspect.getsource(ui_archives)
+    assert 'loading="lazy"' in archives_ui_src
+    for code in i18n.SUPPORTED_LANGUAGES:
+        assert ui_archives.format_tag_label("exoplanetes", code)
+        assert ui_archives.format_archive_error(archives_store.ArchiveError("api_quota"), code)
+    print("[OK] Section Archives NASA (stockage, formats, 10 Mo, doublons, API NASA, tags, édition/suppression, i18n) vérifiée")
+
+
+if __name__ == "__main__":
+    test_dataset_exigences()
+    test_corpus_et_decoupage()
+    test_pydantic_cot_ordering()
+    test_isolation_code()
+    test_extraction_et_resume()
+    test_outils_mcp_contrats()
+    test_export_dashboard_tmp()
+    test_ui_conformite_et_capture()
+    test_assistant_conversationnel_et_relance()
+    test_assistant_wait_timer()
+    test_sidebar_avatar_picker()
+    test_archives_nasa()
+    print("\nTOUS LES TESTS DÉTERMINISTES SONT PASSÉS.")

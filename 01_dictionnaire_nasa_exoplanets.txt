@@ -1,0 +1,125 @@
+=== PAGE 1 ===
+DICTIONNAIRE OFFICIEL DES DONNÉES — NASA EXOPLANET ARCHIVE (Table pscomppars)
+Source officielle : NASA Exoplanet Science Institute (NExScI), Caltech / IPAC
+URL : https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html
+Licence : Domaine public (NASA Open Data / US Government Work)
+
+1. PRÉSENTATION DE LA TABLE `pscomppars` (Planetary Systems Composite Parameters)
+Le NASA Exoplanet Archive maintient deux tables principales pour les exoplanètes confirmées :
+- La table `ps` (Planetary Systems) contient une ligne par solution publiée dans la littérature scientifique : une même exoplanète peut donc apparaître sur plusieurs lignes issues d'articles différents.
+- La table `pscomppars` (Planetary Systems Composite Parameters), utilisée dans notre dataset `exoplanets.csv`, fournit exactement UNE ligne par exoplanète confirmée. Elle combine les meilleurs paramètres disponibles issus de multiples publications (parfois complétés par des relations empiriques masse-rayon) afin d'offrir une table statistiquement la plus complète possible pour l'analyse démographique et la visualisation.
+Attention méthodologique : comme `pscomppars` agrège des valeurs provenant de plusieurs études, les paramètres d'une même ligne ne sont pas nécessairement tous issus d'un seul ajustement auto-cohérent. Pour des travaux de modélisation astrophysique fine, la NASA recommande la table `ps`, tandis que `pscomppars` est privilégiée pour les études statistiques de population.
+
+=== PAGE 2 ===
+2. COLONNES D'IDENTIFICATION ET DE DÉCOUVERTE
+
+- `pl_name` (Planet Name — texte / identifiant) :
+  Nom officiel le plus couramment utilisé dans la littérature scientifique pour désigner l'exoplanète confirmée (par exemple : `Kepler-257 d`, `TOI-1758 b`, `HD 175167 b`). Les lettres minuscules (`b`, `c`, `d`...) indiquent l'ordre de découverte des planètes autour de l'étoile hôte (`a` étant réservé à l'étoile).
+
+- `hostname` (Host Name — texte / catégorie) :
+  Nom de l'étoile hôte autour de laquelle orbite l'exoplanète (ex. `Kepler-257`, `TRAPPIST-1`, `HD 175167`).
+
+- `sy_snum` (Number of Stars — entier numérique) :
+  Nombre d'étoiles dans le système planétaire (1 pour une étoile simple comme le Soleil, 2 pour un système binaire, 3 ou plus pour un système multiple).
+
+- `sy_pnum` (Number of Planets — entier numérique) :
+  Nombre total de planètes confirmées connues dans le système planétaire (ex. 8 pour KOI-351 / Kepler-90, 7 pour TRAPPIST-1).
+
+- `discoverymethod` (Discovery Method — catégorielle) :
+  Méthode astronomique par laquelle l'exoplanète a été initialement détectée. Principales méthodes :
+  * `Transit` : détection par diminution périodique de la luminosité de l'étoile lorsque la planète passe devant son disque. Mesure directement le rayon planétaire (`pl_rade`) et la période orbitale (`pl_orbper`). Méthode majoritaire grâce aux télescopes spatiaux Kepler, K2 et TESS.
+  * `Radial Velocity` (Vitesses radiales / méthode Doppler) : détection par l'oscillation gravitationnelle de l'étoile mesurée par décalage Doppler de son spectre lumineux. Donne la masse minimale $M \sin(i)$ et l'excentricité orbitale.
+  * `Microlensing` (Microlentille gravitationnelle) : amplification transitoire de la lumière d'une étoile d'arrière-plan par le champ gravitationnel du système étoile-planète. Sensible aux planètes éloignées et froides.
+  * `Imaging` (Imagerie directe) : observation optique/infrarouge directe de la planète, privilégiant les géantes jeunes, chaudes et éloignées de leur étoile.
+  * `Transit Timing Variations` (TTV) : variations temporelles des instants de transit dues aux perturbations gravitationnelles d'une autre planète du système.
+  * `Eclipse Timing Variations` (ETV), `Astrometry`, `Pulsar Timing`, `Orbital Brightness Modulation`, `Disk Kinematics`.
+
+- `disc_year` (Discovery Year — entier numérique) :
+  Année de publication de la découverte confirmée de l'exoplanète (de 1992 avec les planètes de pulsar jusqu'à 2026).
+
+- `disc_locale` (Discovery Locale — catégorielle) :
+  Lieu d'observation depuis lequel la découverte a été réalisée : `Space` (télescope spatial : Kepler, K2, TESS, CoRoT, Spitzer, JWST...), `Ground` (observatoire au sol : La Silla, Keck, Haute-Provence, SuperWASP, HATNet...) ou `Multiple Locales`.
+
+- `disc_facility` (Discovery Facility — catégorielle) :
+  Nom de l'observatoire, du télescope ou de la mission spatiale ayant réalisé la découverte (ex. `Kepler`, `Transiting Exoplanet Survey Satellite (TESS)`, `K2`, `La Silla Observatory`, `W. M. Keck Observatory`, `SuperWASP`, `OGLE`).
+
+=== PAGE 3 ===
+3. COLONNES DES PARAMÈTRES ORBITAUX ET PHYSIQUES DES EXOPLANÈTES
+
+- `pl_orbper` (Orbital Period [days] — numérique, unité : jours) :
+  Temps nécessaire à la planète pour effectuer une révolution complète autour de son étoile hôte. S'étend de quelques heures (< 1 jour pour les planètes à période ultra-courte) à plusieurs dizaines de milliers de jours. La distribution couvre plusieurs ordres de grandeur : une échelle logarithmique est recommandée en visualisation.
+
+- `pl_orbsmax` (Orbit Semi-Major Axis [au] — numérique, unité : unités astronomiques, UA) :
+  Demi-grand axe de l'orbite planétaire (distance moyenne à l'étoile hôte, où 1 UA ≈ 149,6 millions de km, soit la distance Terre-Soleil).
+
+- `pl_rade` (Planet Radius [Earth Radius] — numérique, unité : rayons terrestres $R_\oplus$) :
+  Rayon de la planète exprimé en multiples du rayon terrestre ($1 R_\oplus \approx 6\,371\text{ km}$ ; Jupiter vaut environ $11{,}2 R_\oplus$).
+  Classification démographique usuelle :
+  * Planètes terrestres / rocheuses : $R_p < 1{,}25 R_\oplus$
+  * Super-Terres : $1{,}25 R_\oplus \le R_p \le 1{,}75 R_\oplus$
+  * Fossé des rayons (Radius Valley / Fulton Gap) : déficit prononcé de planètes autour de $1{,}5 - 2{,}0 R_\oplus$ (Fulton et al. 2017), attribué à la photoévaporation des enveloppes gazeuses ou au refroidissement du noyau.
+  * Sous-Neptunes : $2{,}0 R_\oplus \le R_p \le 4{,}0 R_\oplus$
+  * Neptuniennes / Géantes de glace : $4{,}0 R_\oplus < R_p \le 8{,}0 R_\oplus$
+  * Géantes gazeuses (type Jupiter / Jupiters chauds) : $R_p > 8{,}0 R_\oplus$.
+
+- `pl_bmasse` (Planet Mass or Mass*sin(i) [Earth Mass] — numérique, unité : masses terrestres $M_\oplus$) :
+  Meilleure estimation disponible de la masse planétaire en masses terrestres ($1 M_\oplus \approx 5{,}97 \times 10^{24}\text{ kg}$ ; Jupiter vaut $317{,}8 M_\oplus$). Selon les cas, il s'agit d'une masse vraie, d'une masse minimale $M \sin(i)$ (vitesses radiales sans inclinaison connue) ou d'une masse estimée via une relation empirique masse-rayon.
+
+- `pl_bmassprov` (Planet Mass or Mass*sin(i) Provenance — catégorielle) :
+  Indique l'origine physique ou statistique de la valeur rapportée dans `pl_bmasse` :
+  * `Mass` : masse vraie mesurée (par exemple transit + vitesses radiales, TTV ou astrométrie).
+  * `Msini` : masse minimale $M \sin(i)$ issue des vitesses radiales lorsque l'inclinaison orbitale $i$ est inconnue.
+  * `M-R relationship` : masse estimée indirectement à partir du rayon `pl_rade` par une relation empirique masse-rayon (Chen & Kipping 2017), très fréquente pour les planètes Kepler/TESS sans suivi spectroscopique.
+  * `Mass*sin(i)/sin(i)` ou `Msin(i)/sin(i)` : masse dérivée de $M \sin(i)$ corrigée par une inclinaison connue.
+  Cette colonne est essentielle en analyse de données : mélanger sans précaution `Mass` et `M-R relationship` dans un diagramme masse-rayon introduit un artefact artificiel suivant la courbe théorique de Chen & Kipping !
+
+- `pl_orbeccen` (Eccentricity — numérique, sans unité, entre 0 et 1) :
+  Excentricité orbitale mesurant l'aplatissement de l'ellipse orbitale : 0 correspond à une orbite parfaitement circulaire, des valeurs proches de 1 à une orbite très allongée. Les planètes très proches de leur étoile tendent à avoir une excentricité proche de 0 par circularisation par effets de marée.
+
+- `pl_insol` (Insolation Flux [Earth Flux] — numérique, unité : flux solaire reçu par la Terre $S_\oplus$) :
+  Flux énergétique stellaire incident reçu par la planète comparé à celui que la Terre reçoit du Soleil ($S_\oplus = 1$). Les planètes situées dans la zone habitable conservatrice reçoivent typiquement un flux d'insolation compris entre $0{,}25 S_\oplus$ et $1{,}5 S_\oplus$ environ.
+
+- `pl_eqt` (Equilibrium Temperature [K] — numérique, unité : Kelvin, K) :
+  Température d'équilibre radiative théorique de la planète modélisée comme un corps noir chauffé uniquement par son étoile hôte (en supposant généralement un albédo de Bond nul ou fixé et une redistribution uniforme de la chaleur, sans effet de serre atmosphérique). Pour référence, la température d'équilibre de la Terre est d'environ 255 K (contre ~288 K en surface grâce à l'effet de serre).
+
+=== PAGE 4 ===
+4. COLONNES DES PARAMÈTRES STELLAIRES ET DU SYSTÈME
+
+- `st_spectype` (Spectral Type — catégorielle) :
+  Type spectral de l'étoile hôte selon la classification de Morgan-Keenan (O, B, A, F, G, K, M, du plus chaud au plus froid, complété par une sous-classe numérique 0–9 et une classe de luminosité comme V pour la séquence principale, IV pour sous-géante, III pour géante). Exemple : le Soleil est de type `G2 V`. Note : cette colonne comporte un taux élevé de valeurs manquantes car la spectroscopie détaillée n'est pas publiée pour toutes les cibles Kepler.
+
+- `st_teff` (Stellar Effective Temperature [K] — numérique, unité : Kelvin, K) :
+  Température effective de la photosphère de l'étoile hôte. Typiquement :
+  * Naines M (naines rouges) : $T_{\text{eff}} < 3\,900\text{ K}$
+  * Étoiles K : $3\,900 - 5\,300\text{ K}$
+  * Étoiles G (type solaire, Soleil ≈ 5 778 K) : $5\,300 - 6\,000\text{ K}$
+  * Étoiles F : $6\,000 - 7\,300\text{ K}$
+  * Étoiles A et plus chaudes : $> 7\,300\text{ K}$.
+
+- `st_rad` (Stellar Radius [Solar Radius] — numérique, unité : rayons solaires $R_\odot$) :
+  Rayon de l'étoile hôte exprimé en rayons solaires. La précision sur le rayon stellaire conditionne directement la précision du rayon planétaire en transit ($\Delta F / F \approx (R_p / R_\star)^2$).
+
+- `st_mass` (Stellar Mass [Solar Mass] — numérique, unité : masses solaires $M_\odot$) :
+  Masse de l'étoile hôte exprimée en masses solaires.
+
+- `st_met` (Stellar Metallicity [dex] — numérique, unité : dex, typiquement [Fe/H]) :
+  Abondance relative d'éléments lourds (métaux, principalement le fer) par rapport à l'hydrogène dans l'atmosphère stellaire sur une échelle logarithmique normalisée au Soleil (0 dex = métallicité solaire ; valeurs positives = étoile riche en métaux). La corrélation planète-métallicité montre que les géantes gazeuses sont nettement plus fréquentes autour d'étoiles riches en métaux.
+
+- `st_logg` (Stellar Surface Gravity [log10(cm/s**2)] — numérique, unité : $\log_{10}(\text{cm/s}^2)$) :
+  Logarithme décimal de la gravité de surface de l'étoile. Permet de distinguer les étoiles naines de la séquence principale ($\log g \approx 4{,}0 - 5{,}0$) des étoiles géantes évoluées ($\log g < 3{,}5$).
+
+- `sy_dist` (Distance [pc] — numérique, unité : parsecs, pc) :
+  Distance du système planétaire au Système solaire en parsecs ($1\text{ pc} \approx 3{,}26156\text{ années-lumière}$). Principalement issue des parallaxes astrométriques du satellite européen Gaia. Les planètes détectées par microlentille gravitationnelle sont généralement les plus lointaines (plusieurs milliers de parsecs vers le bulbe galactique), alors que TESS et les vitesses radiales ciblent surtout le voisinage solaire (< 200 pc).
+
+- `sy_vmag` (V (Johnson) Magnitude — numérique, unité : magnitude apparente) :
+  Luminosité apparente de l'étoile hôte dans la bande optique V (Johnson). Attention : l'échelle des magnitudes astronomiques est inversée et logarithmique : plus `sy_vmag` est petit, plus l'étoile est brillante dans le ciel (œil nu jusqu'à magnitude ~6 ; cibles Kepler typiquement entre 12 et 16 ; cibles TESS plus brillantes entre 6 et 12).
+
+=== PAGE 5 ===
+5. BIAIS OBSERVATIONNELS ET INTERPRÉTATION SCIENTIFIQUE DU DATASET
+
+Lors de l'analyse statistique et de la visualisation du catalogue `pscomppars`, plusieurs biais astrophysiques et instrumentaux majeurs doivent être gardés à l'esprit :
+1. Biais géométrique et de période du Transit : la probabilité géométrique qu'une planète transite devant son étoile décroît comme $R_\star / a$ (inversement proportionnelle à la distance orbitale). Ainsi, la méthode `Transit` détecte préférentiellement des planètes à courte période orbitale (`pl_orbper` faible) et à forte température d'équilibre (`pl_eqt` élevée).
+2. Biais de masse des Vitesses Radiales (`Radial Velocity`) : l'amplitude du signal Doppler est proportionnelle à la masse planétaire et décroît avec la période orbitale ($K \propto M_p P^{-1/3}$). Cette méthode sur-représente donc les planètes massives (géantes gazeuses) et mesure souvent $M \sin(i)$ (`pl_bmassprov == 'Msini'`).
+3. Biais de distance selon la mission : Kepler a observé un champ fixe profond (étoiles faibles à 300–1 500 pc), alors que TESS observe presque tout le ciel sur des étoiles plus proches et plus brillantes (< 200 pc) afin de faciliter le suivi spectroscopique de masse. Les détections par `Microlensing` se situent typiquement à 3 000–8 000 pc.
+4. Précaution sur la colonne `pl_bmasse` : filtrer sur `pl_bmassprov == 'Mass'` est recommandé pour étudier la relation physique masse-rayon réelle, car les entrées `M-R relationship` sont des estimations analytiques dérivées du rayon.
+5. Valeurs manquantes : certaines mesures (`pl_eqt`, `pl_insol`, `pl_orbeccen`, `st_spectype`) ne sont pas systématiquement publiées pour toutes les planètes. Les statistiques calculées portent toujours sur les valeurs non nulles et doivent mentionner l'effectif disponible.
