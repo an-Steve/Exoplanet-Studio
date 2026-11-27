@@ -14,6 +14,9 @@ Cet assistant répond en langage naturel sur le domaine de l'**astronomie (exopl
 2. **Analyse chiffrée (Agent ReAct multi-outils)** : calcule des statistiques exactes et des filtres sur les **6 473 exoplanètes confirmées** (`data/exoplanets.csv`) sans jamais inventer de chiffre.
 3. **Visualisation automatique (Pipeline autonome DataViz)** : génère un résumé compact du dataset → recommandation JSON avec raisonnement *chain-of-thought* → code Plotly → exécution isolée (AST + espace de noms restreint) → boucle de réparation bornée à 3 essais → validation humaine (`interrupt`) → export d'un dashboard HTML multi-figures.
 
+<img width="1917" height="876" alt="image" src="https://github.com/user-attachments/assets/0ffd81eb-ceee-46cf-b552-9a4f1c02c8f1" />
+
+
 **Tous les outils** (`resumer_dataset`, `statistiques`, `filtrer_et_compter`, `chercher_documentation`) sont servis exclusivement par le serveur MCP (`src/mcp_server.py`) en transport `stdio`.
 
 ## Sources de données
