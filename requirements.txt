@@ -1,4 +1,4 @@
-# Cœur
+# Cœur agentique (LangGraph & LLM OpenAI-compatible / Ollama)
 langgraph>=1.0
 langchain>=1.0
 langchain-openai>=1.0
@@ -14,15 +14,10 @@ plotly
 pillow
 streamlit
 
-# RAG
+# RAG (embeddings locaux ONNX intégrés à ChromaDB, sans PyTorch)
 chromadb
-sentence-transformers
 pypdf
 
 # MCP (versions testées ensemble : langchain-mcp-adapters ne suit pas encore mcp 2.x)
 mcp==1.30.0
 langchain-mcp-adapters==0.3.2
-
-# Notebook (facultatif)
-jupyter
-ipykernel

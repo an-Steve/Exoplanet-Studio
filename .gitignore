@@ -1,1 +1,44 @@
-*
+# Environnements virtuels Python
+.venv/
+venv/
+env/
+ENV/
+pyvenv.cfg
+CACHEDIR.TAG
+.lock
+
+# Secrets et configuration locale (ne jamais versionner)
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.streamlit/user_prefs.json
+
+# Cache & bytecode Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Index vectoriel ChromaDB, caches Parquet et exports générés
+chroma_db/
+data/*.parquet
+exports/
+*.sqlite3
+*.bin
+
+# Notebooks & checkpoints
+.ipynb_checkpoints/
+
+# Éditeurs / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Fichiers système OS
+.DS_Store
+Thumbs.db
+desktop.ini
