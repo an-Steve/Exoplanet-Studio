@@ -677,13 +677,28 @@ def exporter_dashboard(
     chemin: str = "dashboard.html",
     titre: str = "Dashboard Astronomie — Exoplanètes NASA",
     sous_titre: str = "Généré automatiquement par l'Analyste de données augmenté (NASA Exoplanet Archive)",
+    *,
+    readings: list[str] | None = None,
+    badges: list[str] | None = None,
+    summary_text: str = "",
+    theme: str = "dark",
 ) -> str:
-    """Écrit toutes les figures Plotly dans un seul fichier HTML autonome et lisible ; renvoie le chemin."""
+    """Écrit toutes les figures Plotly dans un seul fichier HTML autonome et lisible (avec thème,
+    couleurs préservées et textes « Lecture du graphique ») ; renvoie le chemin."""
     if not figures:
         raise ValueError("Aucune figure à exporter dans le dashboard.")
 
     chemin_path = Path(chemin)
     chemin_path.parent.mkdir(parents=True, exist_ok=True)
+
+    is_dark = theme != "light"
+    bg_page = "#0b1120" if is_dark else "#f4f6fb"
+    bg_card = "#131c31" if is_dark else "#ffffff"
+    bg_note = "#1a2642" if is_dark else "#f1f5f9"
+    fg_text = "#f1f5f9" if is_dark else "#0f172a"
+    fg_muted = "#cbd5e1" if is_dark else "#334155"
+    bd_col = "rgba(148, 163, 184, 0.24)" if is_dark else "#cbd5e1"
+    accent_col = "#38bdf8" if is_dark else "#0369a1"
 
     blocs_html: list[str] = []
     for idx, fig in enumerate(figures):
@@ -692,7 +707,22 @@ def exporter_dashboard(
             include_plotlyjs=True if idx == 0 else False,
             config={"responsive": True, "displaylogo": False},
         )
-        blocs_html.append(f'<section class="card">{fig_html}</section>')
+        badge_html = ""
+        if badges and idx < len(badges) and badges[idx]:
+            badge_html = f'<div class="badge-row"><span class="badge">{html.escape(str(badges[idx]))}</span></div>'
+        reading_html = ""
+        if readings and idx < len(readings) and readings[idx]:
+            reading_html = (
+                f'<div class="reading"><strong>Lecture du graphique :</strong> '
+                f'<span>{html.escape(str(readings[idx]))}</span></div>'
+            )
+        blocs_html.append(f'<section class="card">{badge_html}{fig_html}{reading_html}</section>')
+
+    summary_block = ""
+    if summary_text:
+        safe_sum = html.escape(summary_text)
+        safe_sum = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", safe_sum)
+        summary_block = f'<section class="summary"><h2>Analyse &amp; choix de visualisation IA</h2><p>{safe_sum}</p></section>'
 
     horodatage = dt.datetime.now().strftime("%d/%m/%Y à %H:%M")
     contenu = f"""<!DOCTYPE html>
@@ -702,38 +732,87 @@ def exporter_dashboard(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{html.escape(titre)}</title>
   <style>
+    :root {{
+      --bg-page: {bg_page};
+      --bg-card: {bg_card};
+      --bg-note: {bg_note};
+      --fg-text: {fg_text};
+      --fg-muted: {fg_muted};
+      --bd-col: {bd_col};
+      --accent: {accent_col};
+    }}
     body {{
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       margin: 0;
       padding: 24px;
-      background: #f4f6fb;
-      color: #1a202c;
+      background: var(--bg-page);
+      color: var(--fg-text);
     }}
     header {{
       max-width: 1320px;
-      margin: 0 auto 24px auto;
+      margin: 0 auto 20px auto;
       padding: 20px 28px;
       background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
       color: #ffffff;
       border-radius: 12px;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.15);
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.22);
     }}
-    header h1 {{ margin: 0 0 6px 0; font-size: 1.6rem; }}
-    header p {{ margin: 0; opacity: 0.88; font-size: 0.95rem; }}
-    .meta {{ margin-top: 8px; font-size: 0.82rem; opacity: 0.75; }}
+    header h1 {{ margin: 0 0 6px 0; font-size: 1.5rem; }}
+    header p {{ margin: 0; opacity: 0.9; font-size: 0.94rem; }}
+    .meta {{ margin-top: 8px; font-size: 0.82rem; opacity: 0.78; }}
+    .summary {{
+      max-width: 1320px;
+      margin: 0 auto 20px auto;
+      padding: 16px 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--bd-col);
+      border-radius: 12px;
+    }}
+    .summary h2 {{ margin: 0 0 8px 0; font-size: 1.02rem; color: var(--accent); }}
+    .summary p {{ margin: 0; font-size: 0.9rem; color: var(--fg-muted); line-height: 1.55; }}
+    .summary code {{
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--bg-note);
+      color: var(--accent);
+      font-size: 0.84em;
+    }}
     main {{
       max-width: 1320px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(540px, 1fr));
       gap: 20px;
     }}
     .card {{
-      background: #ffffff;
+      background: var(--bg-card);
+      border: 1px solid var(--bd-col);
       border-radius: 12px;
       padding: 16px;
-      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.07);
+      box-shadow: 0 2px 12px rgba(2, 6, 23, 0.14);
     }}
+    .badge-row {{ margin-bottom: 8px; }}
+    .badge {{
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      background: var(--bg-note);
+    }}
+    .reading {{
+      margin-top: 10px;
+      padding: 10px 13px;
+      border-left: 3px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      background: var(--bg-note);
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: var(--fg-muted);
+    }}
+    .reading strong {{ color: var(--fg-text); }}
   </style>
 </head>
 <body>
@@ -742,6 +821,7 @@ def exporter_dashboard(
     <p>{html.escape(sous_titre)}</p>
     <div class="meta">{len(figures)} figure(s) interactive(s) · Exporté le {horodatage} · Réalisé par ANTON NELCON Steve — NASA Exoplanet Archive (pscomppars)</div>
   </header>
+  {summary_block}
   <main>
     {''.join(blocs_html)}
   </main>

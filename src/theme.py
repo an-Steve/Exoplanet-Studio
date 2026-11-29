@@ -301,6 +301,23 @@ div[data-testid="stJson"] svg {
     --wait-err-text: {wait_err_text};
     --wait-err-bg: {wait_err_bg};
     --wait-err-border: {wait_err_border};
+    /* Variables CSS du bloc Récap de votre demande (lavande clair, contraste >= 7:1) */
+    --recap-bg: linear-gradient(135deg, #ede9fe 0%, #e4dcff 100%);
+    --recap-bg-solid: #ede9fe;
+    --recap-border: #c4b5fd;
+    --recap-shadow: 0 8px 24px rgba(109, 40, 217, 0.14), 0 2px 6px rgba(76, 29, 149, 0.08);
+    --recap-text: #1e1b4b;
+    --recap-label: #4c1d95;
+    --recap-accent: #6d28d9;
+    --recap-chip-bg: rgba(255, 255, 255, 0.68);
+    --recap-chip-bg-hover: rgba(255, 255, 255, 0.94);
+    --recap-chip-border: #c4b5fd;
+    --recap-chip-border-strong: #a78bfa;
+    --recap-chip-text: #3b0764;
+    --recap-btn-primary-bg: #7c3aed;
+    --recap-btn-primary-hover: #6d28d9;
+    --recap-btn-primary-fg: #ffffff;
+    --recap-focus-ring: #6d28d9;
     /* Variables CSS d'espacement homogènes */
     --space-xs: 6px;
     --space-sm: 10px;
@@ -3176,14 +3193,15 @@ div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .
 }}
 .exo-action-toast-host {{
     position: fixed;
-    left: 50%;
-    bottom: 22px;
-    transform: translateX(-50%);
-    z-index: 999998;
+    right: 20px;
+    bottom: 20px;
+    left: auto;
+    transform: none;
+    z-index: 900;
     pointer-events: none;
     display: flex;
-    justify-content: center;
-    max-width: calc(100vw - 24px);
+    justify-content: flex-end;
+    max-width: min(360px, calc(100vw - 32px));
 }}
 .exo-action-toast {{
     padding: 9px 16px;
@@ -3205,8 +3223,459 @@ div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .
     opacity: 0;
     transform: translateY(6px);
 }}
+
+/* --- Explorateur visuel : Assistant de choix & cartes de graphiques IA --- */
+.sci-inline-code {{
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.84em;
+    background: var(--bg-card-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--accent-text);
+}}
+.exp-wizard-understood {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.94rem;
+    color: var(--text-primary);
+    line-height: 1.45;
+    margin-bottom: 8px;
+}}
+.exp-wizard-pill {{
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent-text);
+}}
+.exp-wizard-rec-box {{
+    padding: 10px 14px;
+    margin: 6px 0 12px 0;
+    border-radius: 11px;
+    background: var(--bg-card-elevated);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}}
+.exp-wizard-rec-box ul {{
+    margin: 6px 0 6px 18px;
+    padding: 0;
+}}
+.exp-wizard-rec-box li {{
+    margin-bottom: 3px;
+    line-height: 1.45;
+}}
+.exp-wizard-subhead {{
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--accent-text);
+}}
+.exp-wizard-auto-note {{
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}}
+.exp-wizard-rec-inline {{
+    font-size: 0.81rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+    margin: 2px 0 6px 0;
+}}
+.exp-wizard-rec-inline strong {{
+    color: var(--accent-text);
+}}
+.exp-wizard-section-title {{
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 6px 0 6px 0;
+}}
+.exp-wizard-hint {{
+    font-weight: 400;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}}
+.exp-type-tile {{
+    padding: 9px 10px;
+    margin-bottom: 6px;
+    border-radius: 11px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    min-height: 82px;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+}}
+.exp-type-tile.is-compact {{
+    padding: 6px 8px;
+    margin-bottom: 4px;
+    min-height: 36px;
+    border-radius: 9px;
+}}
+.exp-type-tile.is-compact .exp-tile-head {{
+    margin-bottom: 0;
+}}
+.exp-type-tile.is-selected {{
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}}
+.exp-type-tile.is-discouraged {{
+    opacity: 0.82;
+}}
+.exp-tile-head {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 5px;
+}}
+.exp-tile-svg {{
+    display: inline-flex;
+    color: var(--accent-text);
+}}
+.exp-tile-svg svg {{
+    width: 34px;
+    height: 22px;
+}}
+.exp-tile-tag {{
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    white-space: nowrap;
+}}
+.exp-tile-tag.is-rec {{
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent-text);
+}}
+.exp-tile-tag.is-auto {{
+    background: var(--secondary-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--secondary-text);
+}}
+.exp-tile-tag.is-disc {{
+    background: var(--bg-card-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+}}
+.exp-tile-desc {{
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.35;
+}}
+.exp-tile-warn {{
+    margin-top: 4px;
+    font-size: 0.73rem;
+    color: var(--text-muted);
+    font-style: italic;
+}}
+.exp-chart-head {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}}
+.exp-reading-box {{
+    margin-top: 8px;
+    padding: 9px 13px;
+    border-left: 3px solid var(--accent-border);
+    border-radius: 0 9px 9px 0;
+    background: var(--bg-card-elevated);
+    color: var(--text-secondary);
+}}
+.exp-reading-title {{
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+}}
+.exp-reading-text {{
+    margin: 0 !important;
+    font-size: 0.86rem !important;
+    line-height: 1.5 !important;
+    color: var(--text-secondary) !important;
+}}
+.exp-reading-text strong {{
+    color: var(--text-primary) !important;
+    font-weight: 600 !important;
+}}
+@keyframes expFadeIn200 {{
+    from {{
+        opacity: 0;
+        transform: translateY(-4px);
+    }}
+    to {{
+        opacity: 1;
+        transform: translateY(0);
+    }}
+}}
+.exp-examples-wrap {{
+    animation: expFadeIn200 200ms ease both;
+}}
+/* --- Bloc Récap de votre demande : fond lavande clair, contraste >= 7:1, reste de la page inchangé --- */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.exp-recap-card) {{
+    background: var(--recap-bg) !important;
+    border: 1px solid var(--recap-border) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--recap-shadow) !important;
+    color: var(--recap-text) !important;
+    animation: expFadeIn200 200ms ease both;
+    transition: background 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.exp-recap-card) > div {{
+    background: transparent !important;
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .exp-recap-card) {{
+    background: var(--recap-bg) !important;
+    border: 1px solid var(--recap-border) !important;
+    border-radius: 14px !important;
+    padding: 14px 16px !important;
+    box-shadow: var(--recap-shadow) !important;
+    color: var(--recap-text) !important;
+    animation: expFadeIn200 200ms ease both;
+    transition: background 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.exp-recap-card) > div > div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .exp-recap-card) {{
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .exp-recap-card) p,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .exp-recap-card) span,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .exp-recap-card) li {{
+    color: var(--recap-text) !important;
+}}
+.exp-recap-card {{
+    padding: 2px 2px 6px 2px;
+    color: var(--recap-text) !important;
+}}
+.exp-recap-head {{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}}
+.exp-recap-icon {{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--recap-accent) !important;
+}}
+.exp-recap-icon svg {{
+    fill: var(--recap-accent) !important;
+    color: var(--recap-accent) !important;
+}}
+.exp-recap-title {{
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--recap-accent) !important;
+}}
+.exp-recap-lines {{
+    list-style: none;
+    margin: 0 0 8px 0 !important;
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}}
+.exp-recap-lines li {{
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--recap-text) !important;
+}}
+.exp-recap-lines li strong {{
+    color: var(--recap-label) !important;
+    font-weight: 700;
+}}
+.exp-summary-lines {{
+    list-style: none;
+    margin: 0 0 8px 0 !important;
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}}
+.exp-summary-lines li {{
+    font-size: 0.87rem;
+    line-height: 1.48;
+    color: var(--text-secondary);
+}}
+.exp-summary-lines li strong {{
+    color: var(--text-primary);
+    font-weight: 600;
+}}
+.exp-badge-with-icon {{
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+}}
+.exp-badge-svg {{
+    display: inline-flex;
+    align-items: center;
+}}
+.exp-badge-svg svg {{
+    width: 18px;
+    height: 12px;
+}}
+.exp-mismatch-banner {{
+    padding: 8px 12px;
+    margin: 6px 0 8px 0;
+    border-radius: 10px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--text-primary);
+    font-size: 0.84rem;
+    line-height: 1.45;
+}}
+/* Puces de mots-clés dans le bloc Récap (fond blanc translucide, étincelle violette, flèche +4px au survol/focus) */
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] {{
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"] {{
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    min-height: 32px !important;
+    padding: 4px 12px !important;
+    border-radius: 999px !important;
+    font-size: 0.80rem !important;
+    font-weight: 600 !important;
+    background: var(--recap-chip-bg) !important;
+    border: 1px solid var(--recap-chip-border) !important;
+    color: var(--recap-chip-text) !important;
+    box-shadow: none !important;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button p,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"] p {{
+    color: var(--recap-chip-text) !important;
+    font-weight: 600 !important;
+    font-size: 0.80rem !important;
+    margin: 0 !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button::before,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]::before {{
+    content: "✦";
+    font-size: 0.76rem;
+    color: var(--recap-accent) !important;
+    flex-shrink: 0;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button::after,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]::after {{
+    content: "→";
+    font-size: 0.80rem;
+    color: var(--recap-accent) !important;
+    flex-shrink: 0;
+    transition: transform 0.16s ease;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button:hover,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]:hover,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button:focus-visible,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]:focus-visible {{
+    background: var(--recap-chip-bg-hover) !important;
+    border-color: var(--recap-accent) !important;
+    color: var(--recap-label) !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button:hover::after,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]:hover::after,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button:focus-visible::after,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]:focus-visible::after {{
+    transform: translateX(4px);
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button:focus-visible,
+div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]:focus-visible {{
+    outline: 2px solid var(--recap-focus-ring) !important;
+    outline-offset: 2px !important;
+}}
+/* Boutons d'action du bloc Récap : Modifier la demande (violet principal) + Revoir les exemples / Réinitialiser (secondaires) */
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] {{
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    margin-top: 4px !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-primary"] {{
+    background: var(--recap-btn-primary-bg) !important;
+    border: 1.5px solid var(--recap-btn-primary-bg) !important;
+    color: var(--recap-btn-primary-fg) !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-primary"] p,
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-primary"] span {{
+    color: var(--recap-btn-primary-fg) !important;
+    font-weight: 600 !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-primary"]:hover,
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-primary"]:focus-visible {{
+    background: var(--recap-btn-primary-hover) !important;
+    border-color: var(--recap-btn-primary-hover) !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"] {{
+    background: var(--recap-chip-bg) !important;
+    border: 1.5px solid var(--recap-chip-border-strong) !important;
+    color: var(--recap-chip-text) !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"] p,
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"] span {{
+    color: var(--recap-chip-text) !important;
+    font-weight: 600 !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]:hover,
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button[data-testid="stBaseButton-secondary"]:focus-visible {{
+    background: var(--recap-chip-bg-hover) !important;
+    border-color: var(--recap-accent) !important;
+    color: var(--recap-label) !important;
+}}
+div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button:focus-visible {{
+    outline: 2px solid var(--recap-focus-ring) !important;
+    outline-offset: 2px !important;
+}}
+@media (max-width: 640px) {{
+    div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{
+        flex: 1 1 auto !important;
+        min-width: fit-content !important;
+    }}
+    div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+    }}
+}}
 @media (prefers-reduced-motion: reduce) {{
-    .exo-action-toast {{
+    .exo-action-toast,
+    .exp-type-tile,
+    .exp-examples-wrap,
+    .exp-recap-card,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.exp-recap-card),
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .exp-recap-card),
+    div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button,
+    div[data-testid="stElementContainer"]:has(.exp-recap-kw-marker) + div[data-testid="stHorizontalBlock"] .stButton > button::after,
+    div[data-testid="stElementContainer"]:has(.exp-recap-actions-marker) + div[data-testid="stHorizontalBlock"] button {{
         animation: none !important;
         transition: none !important;
         transform: none !important;

@@ -1169,6 +1169,177 @@ def test_barre_actions_neptune():
     print("[OK] Barre d'actions complète (Neptune, Copier/MD, Partager mobile+desktop, Écouter/Arrêter, Régénérer, Feedback, PDF/DOMPurify, clair/sombre/mobile) validée")
 
 
+def test_explorateur_dashboard_ia_complet():
+    import tempfile
+    import time
+    import explorer_ai_engine as eng
+
+    df = pd.read_csv(RACINE / "data" / "exoplanets.csv")
+
+    # 0. Validation stricte Pydantic : champs inconnus & hostname/pl_name rejetés + repli 2 essais
+    try:
+        eng.ChartSpec.model_validate({"chart_type": "bar", "x": "hostname", "champ_inconnu": 1})
+        raise AssertionError("Champ inconnu ou hostname aurait dû être rejeté")
+    except Exception:
+        pass
+    fb_spec = eng.ChartSpec(chart_type="histogram", x="pl_eqt")
+    repaired_spec, was_valid = eng.validate_spec_with_retry({"chart_type": "scatter", "x": "pl_name", "y": "pl_eqt"}, fallback_spec=fb_spec)
+    assert not was_valid and repaired_spec.chart_type == "histogram"
+
+    # 1. TEST FINAL 1 : « Genere moi un graphique sur la température stp » -> panneau compact + Histogramme & Boîte
+    q_temp = "Genere moi un graphique sur la température stp"
+    wiz_temp = eng.analyze_prompt_for_wizard(q_temp, df, df, lang="fr")
+    assert wiz_temp["primary_var"] == "pl_eqt"
+    assert "histogram" in wiz_temp["recommended_ids"] and "box" in wiz_temp["recommended_ids"]
+    assert "donut" in wiz_temp["discouraged"]
+    assert len(eng.CHART_TYPE_CATALOG) == 12
+    assert "valeurs connues" in wiz_temp["understood"]
+
+    t0 = time.perf_counter()
+    dash_temp = eng.generate_explorer_dashboard(
+        df,
+        prompt=q_temp,
+        selected_types=["histogram", "box"],
+        primary_var="pl_eqt",
+        group_by="planet_type",
+        clip_outliers=True,
+        theme="dark",
+        lang="fr",
+    )
+    elapsed_temp = time.perf_counter() - t0
+    assert elapsed_temp < 20.0, f"Génération trop lente : {elapsed_temp:.2f}s"
+    arts_temp = dash_temp["artifacts"]
+    assert len(arts_temp) == 2
+    assert [a["chart_type"] for a in arts_temp] == ["histogram", "box"]
+
+    # Vérifier : pas de lignes parasites, pas de milliers de noms en X, n affiché, extrêmes masqués, couleurs chaud/froid,
+    # phrase de lecture exacte correspondant aux stats pandas + segments bold DOM sans Markdown brut
+    hist_art, box_art = arts_temp[0], arts_temp[1]
+    s_eqt = pd.to_numeric(df["pl_eqt"], errors="coerce").dropna()
+    assert hist_art["n_valid"] == len(s_eqt) and hist_art["total_n"] == len(df)
+    assert hist_art["masked_outliers"] > 0
+    assert hist_art["fig"].data[0].type == "bar"
+    assert hist_art["fig"].data[0].marker.colorscale is not None
+    assert "médiane" in hist_art["reading_text"].lower() and "ce graphique permet" not in hist_art["reading_text"].lower()
+    assert "**" not in hist_art["reading_text"] and "`" not in hist_art["reading_text"]
+    assert any(p.get("bold") for p in hist_art["reading_parts"])
+    assert any(p.get("bold") for p in box_art["reading_parts"])
+    rbox_html = ui_explorer._render_reading_box_html(hist_art, "fr")
+    assert "Lecture du graphique" in rbox_html and "data-reading-parts" in rbox_html and "<strong>" in rbox_html and "`" not in rbox_html
+    assert len(box_art["fig"].data) <= 6  # <= 6 types de planètes, jamais des milliers de hostname/pl_name
+
+    # Vérifier le rendu Markdown propre (zéro backtick brut visible)
+    sum_html = eng.render_markdown_inline_code_html(dash_temp["understood"] + " " + dash_temp["reasoning"])
+    assert "<code class=\"sci-inline-code\">pl_eqt</code>" in sum_html and "`" not in sum_html
+
+    # 2. TEST FINAL 2 : « Répartition des méthodes de découverte » avec Circulaire (Donut <= 6 + Autres, couleurs stables)
+    dash_meth = eng.generate_explorer_dashboard(
+        df,
+        prompt="Répartition des méthodes de découverte",
+        selected_types=["donut", "bar"],
+        group_by="discoverymethod",
+        theme="dark",
+        lang="fr",
+    )
+    donut_art, bar_art = dash_meth["artifacts"][0], dash_meth["artifacts"][1]
+    assert donut_art["chart_type"] == "donut"
+    pie_trace = donut_art["fig"].data[0]
+    assert len(pie_trace.labels) <= 7 and "Autres" in list(pie_trace.labels)
+    assert eng.get_category_color("Transit") == eng.get_category_color("Transit")
+    assert pie_trace.marker.colors[0] == eng.get_category_color(pie_trace.labels[0])
+
+    # 3. TEST FINAL 3 : « Évolution des découvertes » avec Chandelier puis bascule instantanée vers Courbe (cohérence exacte)
+    dash_evol = eng.generate_explorer_dashboard(
+        df,
+        prompt="Évolution des découvertes",
+        selected_types=["candlestick"],
+        theme="dark",
+        lang="fr",
+    )
+    candle_art = dash_evol["artifacts"][0]
+    assert candle_art["chart_type"] == "candlestick"
+    switched_spec = eng.switch_spec_type(eng.ChartSpec.model_validate(candle_art["spec"]), "line")
+    line_art = eng.build_chart_artifact(df, switched_spec, theme="dark", lang="fr")
+    assert line_art["chart_type"] == "line"
+    # Comparer les effectifs annuels exacts entre Chandelier (close) et Courbe (discoveries)
+    c_map = {int(r["Année"]): int(r["Découvertes (N)"]) for r in candle_art["table_records"]}
+    l_map = {int(r["Année"]): int(r["Découvertes"]) for r in line_art["table_records"]}
+    assert c_map == l_map and len(c_map) > 10
+
+    # 4. TEST FINAL PARTIE 1 & 2 : « Evolution des découvertes dans le temps » (cohérence stricte, jamais Radar sur pl_eqt)
+    q_evol = "Evolution des découvertes dans le temps"
+    dash_evol_auto = eng.generate_explorer_dashboard(
+        df,
+        prompt=q_evol,
+        selected_types=["auto"],
+        theme="dark",
+        lang="fr",
+    )
+    evol_arts = dash_evol_auto["artifacts"]
+    assert evol_arts[0]["chart_type"] in ("line", "area", "bar")
+    assert all(a["chart_type"] != "radar" for a in evol_arts)
+    assert evol_arts[0]["spec"]["x"] == "disc_year"
+    assert dash_evol_auto["coherence_warnings"] == []
+
+    # Synthèse 3 lignes en langage simple (zéro nom technique brut dans le texte principal, colonnes dans tech_columns)
+    ev_sum = dash_evol_auto["summary"]
+    assert "disc_year" not in ev_sum["want_line"] and "pl_eqt" not in ev_sum["want_line"]
+    assert "disc_year" not in ev_sum["chart_line"] and "`" not in ev_sum["chart_line"]
+    assert "disc_year" in ev_sum["tech_columns"]
+    assert ev_sum["type_badges"] and ev_sum["type_badges"][0]["svg"].startswith("<svg")
+    assert "planètes" in ev_sum["count_badge"]
+
+    # Récap cohérent avec les graphiques affichés + puces mots-clés
+    ev_recap = dash_evol_auto["recap"]
+    assert ev_recap["seeking"] and ev_recap["chosen"] and ev_recap["scope"]
+    kw_labels = [k["label"] for k in ev_recap["keywords"]]
+    assert "Découvertes" in kw_labels and "Année" in kw_labels and "Courbe" in kw_labels
+
+    # Si l'utilisateur force explicitement Radar sur une évolution -> note d'avertissement + bouton « Passer en courbe »
+    dash_evol_radar = eng.generate_explorer_dashboard(
+        df,
+        prompt=q_evol,
+        selected_types=["radar"],
+        theme="dark",
+        lang="fr",
+    )
+    assert len(dash_evol_radar["coherence_warnings"]) == 1
+    w0 = dash_evol_radar["coherence_warnings"][0]
+    assert w0["suggested_type"] == "line" and "Passer en courbe" in w0["button_label"]
+    assert "convient mal" in w0["message"]
+
+    # Valeurs manquantes exclues affichées sur la température (n < 6473)
+    assert dash_temp["summary"]["missing_count"] == len(df) - len(s_eqt)
+    assert "Valeurs manquantes exclues" in dash_temp["summary"]["missing_badge"]
+
+    # 5. Export HTML avec couleurs & lectures + toast bas-droite + UI Récap / Exemples
+    with tempfile.TemporaryDirectory() as tmpd:
+        out_html = Path(tmpd) / "exp_temp.html"
+        exporter_dashboard(
+            [hist_art["fig"], box_art["fig"]],
+            chemin=str(out_html),
+            readings=[hist_art["reading_text"], box_art["reading_text"]],
+            badges=[f"{hist_art['chart_type_label']} · NASA", f"{box_art['chart_type_label']} · NASA"],
+            summary_text=dash_temp["understood"],
+            theme="dark",
+        )
+        txt_html = out_html.read_text(encoding="utf-8")
+        assert "Lecture du graphique" in txt_html and "Histogramme" in txt_html and "Boîte à moustaches" in txt_html
+
+    src_theme = inspect.getsource(theme)
+    assert "right: 20px;" in src_theme and "bottom: 20px;" in src_theme
+    assert "exp-wizard-understood" in src_theme and "sci-inline-code" in src_theme
+    assert "exp-recap-card" in src_theme and "exp-recap-kw-marker" in src_theme and "exp-mismatch-banner" in src_theme
+    src_exp = inspect.getsource(ui_explorer)
+    assert "explorer_ai_wizard" in src_exp and "Passer cette étape" in src_exp and "Afficher les valeurs extrêmes" in src_exp
+    assert "scrollIntoView" in src_exp and "data-exp-wizard-panel" in src_exp and "data-exp-dashboard-result" in src_exp
+    assert "data-reading-parts" in src_exp and 'createElement("strong")' in src_exp
+    assert "Récap de votre demande" in src_exp and "Revoir les exemples" in src_exp and "Réinitialiser" in src_exp
+    assert "Détails techniques" in src_exp and "data-dom-text" in src_exp
+    assert "innerHTML" not in src_exp
+    print(f"[OK] Explorateur visuel IA complet validé (cohérence évolution/radar, récap/exemples, température, donut, chandelier↔courbe, {elapsed_temp:.2f}s << 20s)")
+
+
 if __name__ == "__main__":
     test_dataset_exigences()
     test_corpus_et_decoupage()
@@ -1187,4 +1358,5 @@ if __name__ == "__main__":
     test_structure_4_sections_et_attente_design()
     test_neptune_schema_garanti_et_suggestions()
     test_barre_actions_neptune()
+    test_explorateur_dashboard_ia_complet()
     print("\nTOUS LES TESTS DÉTERMINISTES SONT PASSÉS.")

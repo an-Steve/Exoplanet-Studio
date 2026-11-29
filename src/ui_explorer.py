@@ -24,11 +24,26 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 from data_loader import (
     aggregate_by_method,
     aggregate_discoveries_by_year,
     sample_for_scatter,
+)
+from explorer_ai_engine import (
+    CHART_TYPE_CATALOG,
+    ChartSpec,
+    analyze_prompt_for_wizard,
+    build_chart_artifact,
+    build_plain_summary_and_recap,
+    chart_type_label,
+    col_name_pretty,
+    generate_explorer_dashboard,
+    render_markdown_inline_code_html,
+    render_reading_parts_html,
+    switch_spec_type,
+    verify_plan_coherence,
 )
 from i18n import col_label, format_int, get_lang, t
 from theme import (
@@ -516,20 +531,572 @@ def _render_explorer_wait_badge_html(
     )
 
 
+def _render_explorer_toast(message: str, *, is_error: bool = False) -> None:
+    """Affiche une notification légère fixe en bas à droite (ne recouvre jamais un graphique),
+    disparaît après 2 s, annoncée via aria-live='polite' et construite strictement via DOM (textContent)."""
+    if not message:
+        return
+    cfg_json = json.dumps({"msg": message, "isError": bool(is_error)}, ensure_ascii=False).replace("</", "<\\/")
+    components.html(
+        f"""<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:transparent;">
+<script>
+(function() {{
+  const CFG = {cfg_json};
+  try {{
+    const pdoc = window.parent && window.parent.document;
+    if (!pdoc || !pdoc.body) return;
+    let host = pdoc.getElementById("exo-action-toast-host");
+    if (!host) {{
+      host = pdoc.createElement("div");
+      host.id = "exo-action-toast-host";
+      host.className = "exo-action-toast-host";
+      host.setAttribute("role", "status");
+      host.setAttribute("aria-live", "polite");
+      pdoc.body.appendChild(host);
+    }}
+    const toast = pdoc.createElement("div");
+    toast.className = "exo-action-toast" + (CFG.isError ? " is-error" : "");
+    toast.textContent = CFG.msg;
+    host.replaceChildren(toast);
+    window.setTimeout(function() {{
+      if (toast.parentNode) {{
+        toast.classList.add("is-hiding");
+        window.setTimeout(function() {{
+          if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }}, 220);
+      }}
+    }}, 2000);
+  }} catch (_e) {{}}
+}})();
+</script></body></html>""",
+        height=0,
+        scrolling=False,
+    )
+
+
+def _render_chart_download_bar(chart_idx: int, filename_base: str, theme: str, lang: str) -> None:
+    """Boutons compacts Télécharger PNG et Télécharger SVG reliés au graphique Plotly parent via DOM (textContent)."""
+    tk = get_tokens(theme)
+    is_en = lang == "en"
+    cfg_json = json.dumps(
+        {
+            "idx": int(chart_idx),
+            "fname": re.sub(r"[^a-z0-9_-]+", "_", (filename_base or "graphique").lower()).strip("_")[:48] or "graphique",
+            "lblPng": "Download PNG" if is_en else "Télécharger PNG",
+            "lblSvg": "Download SVG" if is_en else "Télécharger SVG",
+            "toastOk": "Image exported" if is_en else "Image téléchargée",
+            "toastErr": "Chart export unavailable" if is_en else "Export indisponible sur ce navigateur",
+        },
+        ensure_ascii=False,
+    ).replace("</", "<\\/")
+    components.html(
+        f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+:root {{
+  --dl-bg: {tk["bg_card_elevated"]};
+  --dl-bd: {tk["border"]};
+  --dl-fg: {tk["text_primary"]};
+  --dl-acc: {tk["accent"]};
+  --dl-acc-soft: {tk["accent_soft"]};
+  --dl-acc-fg: {tk["accent_text"]};
+}}
+html, body {{ margin: 0; padding: 0; background: transparent; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }}
+.exp-dl-row {{ display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0; }}
+.exp-dl-btn {{
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 10px; border-radius: 9px; font-size: 0.80rem; font-weight: 500;
+  border: 1px solid var(--dl-bd); background: var(--dl-bg); color: var(--dl-fg); cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}}
+.exp-dl-btn:hover, .exp-dl-btn:focus-visible {{
+  border-color: var(--dl-acc); background: var(--dl-acc-soft); color: var(--dl-acc-fg); outline: none;
+}}
+.exp-dl-btn:focus-visible {{ outline: 2px solid var(--dl-acc); outline-offset: 2px; }}
+.exp-dl-btn svg {{ width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }}
+@media (prefers-reduced-motion: reduce) {{ .exp-dl-btn {{ transition: none !important; }} }}
+</style></head><body>
+<div class="exp-dl-row" id="row" role="group" aria-label="Export graphique"></div>
+<script>
+(function() {{
+  const CFG = {cfg_json};
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const row = document.getElementById("row");
+
+  function dlIcon() {{
+    const s = document.createElementNS(SVG_NS, "svg");
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("aria-hidden", "true");
+    const p1 = document.createElementNS(SVG_NS, "path");
+    p1.setAttribute("d", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4");
+    const p2 = document.createElementNS(SVG_NS, "polyline");
+    p2.setAttribute("points", "7 10 12 15 17 10");
+    const p3 = document.createElementNS(SVG_NS, "line");
+    p3.setAttribute("x1", "12"); p3.setAttribute("y1", "15"); p3.setAttribute("x2", "12"); p3.setAttribute("y2", "3");
+    s.appendChild(p1); s.appendChild(p2); s.appendChild(p3);
+    return s;
+  }}
+
+  function showToast(msg, isErr) {{
+    try {{
+      const pdoc = window.parent && window.parent.document;
+      if (!pdoc || !pdoc.body) return;
+      let host = pdoc.getElementById("exo-action-toast-host");
+      if (!host) {{
+        host = pdoc.createElement("div");
+        host.id = "exo-action-toast-host";
+        host.className = "exo-action-toast-host";
+        host.setAttribute("role", "status");
+        host.setAttribute("aria-live", "polite");
+        pdoc.body.appendChild(host);
+      }}
+      const t = pdoc.createElement("div");
+      t.className = "exo-action-toast" + (isErr ? " is-error" : "");
+      t.textContent = msg;
+      host.replaceChildren(t);
+      window.setTimeout(function() {{
+        if (t.parentNode) {{
+          t.classList.add("is-hiding");
+          window.setTimeout(function() {{ if (t.parentNode) t.parentNode.removeChild(t); }}, 220);
+        }}
+      }}, 2000);
+    }} catch (_e) {{}}
+  }}
+
+  function findPlotDiv() {{
+    try {{
+      const pdoc = window.parent && window.parent.document;
+      if (!pdoc) return null;
+      const anchor = pdoc.querySelector('[data-exp-chart-idx="' + CFG.idx + '"]');
+      if (anchor) {{
+        const card = anchor.closest('div[data-testid="stVerticalBlock"]');
+        if (card) {{
+          const gd = card.querySelector(".js-plotly-plot");
+          if (gd) return gd;
+        }}
+      }}
+      const all = pdoc.querySelectorAll(".js-plotly-plot");
+      return all[CFG.idx] || all[0] || null;
+    }} catch (_e) {{ return null; }}
+  }}
+
+  function triggerDownload(fmt) {{
+    try {{
+      const pwin = window.parent;
+      const gd = findPlotDiv();
+      if (pwin && pwin.Plotly && gd) {{
+        pwin.Plotly.downloadImage(gd, {{
+          format: fmt,
+          filename: CFG.fname,
+          width: 1200,
+          height: 700,
+          scale: fmt === "png" ? 2 : 1
+        }}).then(function() {{ showToast(CFG.toastOk, false); }}).catch(function() {{ showToast(CFG.toastErr, true); }});
+        return;
+      }}
+      // Repli clic sur le bouton appareil photo Plotly si window.parent.Plotly non exposé
+      if (gd) {{
+        const btn = gd.querySelector('a[data-title*="PNG"], a[data-val="png"]');
+        if (btn) {{ btn.click(); showToast(CFG.toastOk, false); return; }}
+      }}
+      showToast(CFG.toastErr, true);
+    }} catch (_e) {{
+      showToast(CFG.toastErr, true);
+    }}
+  }}
+
+  [["png", CFG.lblPng], ["svg", CFG.lblSvg]].forEach(function(pair) {{
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "exp-dl-btn";
+    b.setAttribute("aria-label", pair[1]);
+    b.title = pair[1];
+    b.appendChild(dlIcon());
+    const sp = document.createElement("span");
+    sp.textContent = pair[1];
+    b.appendChild(sp);
+    b.addEventListener("click", function() {{ triggerDownload(pair[0]); }});
+    row.appendChild(b);
+  }});
+}})();
+</script></body></html>""",
+        height=38,
+        scrolling=False,
+    )
+
+
+def _inject_wizard_a11y_and_scroll(panel_token: str, *, is_en: bool = False) -> None:
+    """Rend le panneau de choix immédiatement visible (scrollIntoView fluide si nécessaire),
+    place le focus sur la 1re option, piège le focus (Tab), gère les flèches, Entrée = Générer, Échap = Annuler."""
+    cfg_json = json.dumps(
+        {
+            "token": panel_token,
+            "ariaLabel": "Chart type selection" if is_en else "Choix du type de graphique",
+            "confirmLabel": "Generate" if is_en else "Générer",
+            "cancelLabel": "Cancel" if is_en else "Annuler",
+        },
+        ensure_ascii=False,
+    ).replace("</", "<\\/")
+    components.html(
+        f"""<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:transparent;">
+<script>
+(function() {{
+  const CFG = {cfg_json};
+  try {{
+    const pwin = window.parent;
+    const pdoc = pwin && pwin.document;
+    if (!pdoc) return;
+
+    function attach() {{
+      const marker = pdoc.querySelector('[data-exp-wizard-panel="1"]');
+      if (!marker) return;
+      const panel =
+        marker.closest('div[data-testid="stVerticalBlockBorderWrapper"]') ||
+        marker.closest('div[data-testid="stVerticalBlock"]');
+      if (!panel) return;
+
+      panel.setAttribute("role", "region");
+      panel.setAttribute("aria-label", CFG.ariaLabel);
+      panel.setAttribute("tabindex", "-1");
+
+      const reduced = Boolean(pwin.matchMedia && pwin.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      const rect = panel.getBoundingClientRect();
+      const vh = pwin.innerHeight || pdoc.documentElement.clientHeight || 800;
+      const fullyVisible = rect.top >= 12 && rect.bottom <= (vh - 12);
+      if (!fullyVisible || panel.dataset.expScrolledToken !== CFG.token) {{
+        panel.scrollIntoView({{ behavior: reduced ? "auto" : "smooth", block: "nearest" }});
+        panel.dataset.expScrolledToken = CFG.token;
+      }}
+
+      const allBtns = Array.prototype.slice.call(panel.querySelectorAll("button"));
+      const focusables = Array.prototype.slice.call(
+        panel.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')
+      );
+      const findBtnByText = function(label) {{
+        return allBtns.find(function(b) {{
+          return (b.textContent || "").trim().toLowerCase() === label.toLowerCase();
+        }}) || null;
+      }};
+      const confirmBtn = findBtnByText(CFG.confirmLabel);
+      const cancelBtn = findBtnByText(CFG.cancelLabel);
+
+      // Boutons d'options de graphiques (hors Modifier / Générer / Passer / Annuler)
+      const optionBtns = allBtns.filter(function(b) {{
+        const t = (b.textContent || "").trim().toLowerCase();
+        return t && t !== CFG.confirmLabel.toLowerCase() && t !== CFG.cancelLabel.toLowerCase() &&
+          t.indexOf("modifier") === -1 && t.indexOf("edit") === -1 &&
+          t.indexOf("passer") === -1 && t.indexOf("skip") === -1;
+      }});
+
+      if (panel.dataset.expFocusedToken !== CFG.token) {{
+        const targetFocus = optionBtns[0] || focusables[0] || panel;
+        try {{ targetFocus.focus({{ preventScroll: true }}); }} catch (_e) {{}}
+        panel.dataset.expFocusedToken = CFG.token;
+      }}
+
+      if (pwin.__exoWizardKeyHandler) {{
+        pdoc.removeEventListener("keydown", pwin.__exoWizardKeyHandler, true);
+      }}
+      pwin.__exoWizardKeyHandler = function(ev) {{
+        if (!pdoc.body.contains(panel)) {{
+          pdoc.removeEventListener("keydown", pwin.__exoWizardKeyHandler, true);
+          return;
+        }}
+        if (ev.key === "Escape") {{
+          if (cancelBtn) {{
+            ev.preventDefault();
+            cancelBtn.click();
+          }}
+          return;
+        }}
+        const inside = panel.contains(pdoc.activeElement);
+        if (ev.key === "Tab" && focusables.length > 1) {{
+          if (!inside) {{
+            ev.preventDefault();
+            focusables[0].focus();
+            return;
+          }}
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (ev.shiftKey && pdoc.activeElement === first) {{
+            ev.preventDefault();
+            last.focus();
+          }} else if (!ev.shiftKey && pdoc.activeElement === last) {{
+            ev.preventDefault();
+            first.focus();
+          }}
+          return;
+        }}
+        if (!inside) return;
+        const optIdx = optionBtns.indexOf(pdoc.activeElement);
+        if (optIdx !== -1) {{
+          if (ev.key === "ArrowRight") {{
+            ev.preventDefault();
+            optionBtns[(optIdx + 1) % optionBtns.length].focus();
+          }} else if (ev.key === "ArrowLeft") {{
+            ev.preventDefault();
+            optionBtns[(optIdx - 1 + optionBtns.length) % optionBtns.length].focus();
+          }} else if (ev.key === "ArrowDown") {{
+            ev.preventDefault();
+            optionBtns[(optIdx + 6) % optionBtns.length].focus();
+          }} else if (ev.key === "ArrowUp") {{
+            ev.preventDefault();
+            optionBtns[(optIdx - 6 + optionBtns.length) % optionBtns.length].focus();
+          }} else if (ev.key === "Enter" && confirmBtn) {{
+            ev.preventDefault();
+            confirmBtn.click();
+          }}
+        }} else if (ev.key === "Enter" && pdoc.activeElement === panel && confirmBtn) {{
+          ev.preventDefault();
+          confirmBtn.click();
+        }}
+      }};
+      pdoc.addEventListener("keydown", pwin.__exoWizardKeyHandler, true);
+    }}
+
+    attach();
+    pwin.setTimeout(attach, 90);
+  }} catch (_e) {{}}
+}})();
+</script></body></html>""",
+        height=0,
+        scrolling=False,
+    )
+
+
+def _inject_result_scroll_and_dom_readings(
+    *,
+    scroll_to_result: bool = False,
+    focus_prompt_input: bool = False,
+) -> None:
+    """Hydrate les textes (Lecture du graphique, Synthèse IA, Récap) via DOM (textContent / createElement),
+    gère le focus sur le champ de saisie après « Modifier la demande » et le défilement fluide vers le résultat."""
+    cfg_json = json.dumps(
+        {"scroll": bool(scroll_to_result), "focusInput": bool(focus_prompt_input)},
+        ensure_ascii=False,
+    ).replace("</", "<\\/")
+    components.html(
+        f"""<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:transparent;">
+<script>
+(function() {{
+  const CFG = {cfg_json};
+  try {{
+    const pwin = window.parent;
+    const pdoc = pwin && pwin.document;
+    if (!pdoc) return;
+
+    function hydrateAll() {{
+      const els = pdoc.querySelectorAll('.exp-reading-text[data-reading-parts]');
+      for (let i = 0; i < els.length; i += 1) {{
+        const el = els[i];
+        const raw = el.getAttribute("data-reading-parts") || "";
+        if (el.dataset.readingHydrated === raw) continue;
+        try {{
+          const parts = JSON.parse(raw);
+          if (!Array.isArray(parts)) continue;
+          const nodes = [];
+          for (let j = 0; j < parts.length; j += 1) {{
+            const seg = parts[j] || {{}};
+            const txt = String(seg.text || "");
+            if (!txt) continue;
+            if (seg.bold) {{
+              const st = pdoc.createElement("strong");
+              st.textContent = txt;
+              nodes.push(st);
+            }} else {{
+              nodes.push(pdoc.createTextNode(txt));
+            }}
+          }}
+          el.replaceChildren.apply(el, nodes);
+          el.dataset.readingHydrated = raw;
+        }} catch (_err) {{}}
+      }}
+
+      const plainEls = pdoc.querySelectorAll('[data-dom-text]');
+      for (let k = 0; k < plainEls.length; k += 1) {{
+        const pe = plainEls[k];
+        const val = pe.getAttribute("data-dom-text") || "";
+        if (pe.dataset.domHydrated !== val) {{
+          pe.textContent = val;
+          pe.dataset.domHydrated = val;
+        }}
+      }}
+    }}
+
+    function focusPrompt() {{
+      if (!CFG.focusInput) return;
+      const formEl = pdoc.querySelector('div[data-testid="stForm"]');
+      const inp = formEl && formEl.querySelector('input[type="text"]');
+      if (inp) {{
+        const reduced = Boolean(pwin.matchMedia && pwin.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        inp.scrollIntoView({{ behavior: reduced ? "auto" : "smooth", block: "center" }});
+        inp.focus();
+        try {{ inp.select(); }} catch (_e) {{}}
+      }}
+    }}
+
+    function scrollResult() {{
+      if (!CFG.scroll) return;
+      const anchor = pdoc.querySelector('[data-exp-dashboard-result="1"]');
+      if (!anchor) return;
+      const reduced = Boolean(pwin.matchMedia && pwin.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      anchor.scrollIntoView({{ behavior: reduced ? "auto" : "smooth", block: "start" }});
+    }}
+
+    hydrateAll();
+    focusPrompt();
+    scrollResult();
+    pwin.setTimeout(function() {{ hydrateAll(); focusPrompt(); scrollResult(); }}, 120);
+  }} catch (_e) {{}}
+}})();
+</script></body></html>""",
+        height=0,
+        scrolling=False,
+    )
+
+
+def _render_reading_box_html(art: dict, lang: str) -> str:
+    """Rend la boîte sobre « Lecture du graphique » (titre discret + chiffres clés en gras, prêt pour hydratation DOM)."""
+    parts = art.get("reading_parts") or []
+    txt = str(art.get("reading_text") or "").strip()
+    if not parts and not txt:
+        return ""
+    if not parts:
+        parts = [{"text": txt, "bold": False}]
+    title_lbl = "Chart reading" if lang == "en" else "Lecture du graphique"
+    parts_attr = html.escape(json.dumps(parts, ensure_ascii=False), quote=True)
+    inner_ssr = render_reading_parts_html(parts)
+    return (
+        f'<div class="exp-reading-box" role="note" aria-label="{html.escape(title_lbl, quote=True)}">'
+        f'<div class="exp-reading-title">{html.escape(title_lbl)}</div>'
+        f'<p class="exp-reading-text" data-reading-parts="{parts_attr}">{inner_ssr}</p>'
+        f"</div>"
+    )
+
+
+@st.dialog("Aperçu agrandi du graphique", width="large")
+def _open_enlarged_chart_dialog(art: dict, theme: str, lang: str) -> None:
+    """Affiche le graphique agrandi en modale avec sa lecture exacte et son tableau alternatif."""
+    fig = go.Figure(art["fig_json"])
+    apply_plotly_theme(fig, theme_name=theme, height=560)
+    st.plotly_chart(fig, use_container_width=True, theme=None, config=PLOTLY_CONFIG, key=f"exp_dlg_{art['chart_type']}_{uuid.uuid4().hex[:6]}")
+    r_html = _render_reading_box_html(art, lang)
+    if r_html:
+        st.markdown(r_html, unsafe_allow_html=True)
+    if art.get("table_records"):
+        st.dataframe(pd.DataFrame(art["table_records"]), use_container_width=True, hide_index=True)
+
+
+def _export_saved_dashboard_html(saved: dict, theme: str) -> tuple[bytes | None, str, str | None]:
+    """Construit le fichier HTML autonome contenant les graphiques interactifs, les couleurs et les lectures."""
+    arts = saved.get("artifacts") or []
+    if not arts:
+        return None, "dashboard.html", None
+    figs = [go.Figure(a["fig_json"]) for a in arts]
+    readings = [str(a.get("reading_text") or "") for a in arts]
+    badges = [f"{a.get('chart_type_label', '')} · {a.get('source_label', '')}" for a in arts]
+    summary_txt = f"{saved.get('understood', '')} {saved.get('reasoning', '')}".strip()
+
+    exports_dir = Path(__file__).resolve().parent.parent / "exports"
+    fname = f"dashboard_explorer_{uuid.uuid4().hex[:8]}.html"
+    try:
+        html_path = exporter_dashboard(
+            figs,
+            chemin=str(exports_dir / fname),
+            titre="Dashboard Astronomie — Exoplanètes NASA",
+            sous_titre=f"Demande : {saved.get('demande', '')}",
+            readings=readings,
+            badges=badges,
+            summary_text=summary_txt,
+            theme=theme,
+        )
+    except OSError:
+        html_path = exporter_dashboard(
+            figs,
+            chemin=str(Path(tempfile.gettempdir()) / fname),
+            titre="Dashboard Astronomie — Exoplanètes NASA",
+            sous_titre=f"Demande : {saved.get('demande', '')}",
+            readings=readings,
+            badges=badges,
+            summary_text=summary_txt,
+            theme=theme,
+        )
+    return Path(html_path).read_bytes(), Path(html_path).name, html_path
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _cached_server_dashboard(
+    df_key_rows: int,
+    df: pd.DataFrame,
+    prompt: str,
+    selected_types_tuple: tuple[str, ...],
+    primary_var: str,
+    secondary_var: str | None,
+    group_by: str,
+    clip_outliers: bool,
+    theme: str,
+    lang: str,
+    total_full_rows: int = 0,
+    use_filtered: bool = False,
+) -> dict:
+    """Cache serveur des agrégations et graphiques pour une réponse quasi instantanée (<< 20 s)."""
+    del df_key_rows
+    res = generate_explorer_dashboard(
+        df,
+        prompt=prompt,
+        selected_types=list(selected_types_tuple),
+        primary_var=primary_var,
+        secondary_var=secondary_var,
+        group_by=group_by,
+        clip_outliers=clip_outliers,
+        theme=theme,
+        lang=lang,
+        total_full_rows=total_full_rows or len(df),
+        use_filtered=use_filtered,
+    )
+    # Ne stocker que les structures sérialisables dans le cache (pas les objets Figure non hashables)
+    for a in res["artifacts"]:
+        a.pop("fig", None)
+    return res
+
+
 def _fragment_ai_dashboard(
     df_full: pd.DataFrame,
     df_filtered: pd.DataFrame,
     theme: str,
     lang: str,
 ) -> None:
-    """Générateur automatique de dashboards Plotly à la demande via `src/viz_pipeline.py`."""
+    """Section « Décrivez le dashboard à générer automatiquement » (Explorateur visuel).
+
+    Flux en 2 temps :
+    1. Clic sur « Générer le dashboard IA » -> ouvre l'assistant de choix (compréhension,
+       12 types cliquables avec mini-aperçu SVG, recommandations justifiées, types déconseillés,
+       questions d'ambiguïté, boutons « Générer » et « Passer cette étape »).
+    2. Validation -> calcul rapide côté serveur (< 1 s) avec progression 3 étapes, graphiques
+       justes aux couleurs sémantiques, « Lecture du graphique » calculée, changement de type
+       instantané, Agrandir, PNG/SVG, tableau alternatif et export HTML complet.
+    """
+    is_en = lang == "en"
     if "explorer_ai_dashboard" not in st.session_state:
         st.session_state["explorer_ai_dashboard"] = None
+    if "explorer_ai_wizard" not in st.session_state:
+        st.session_state["explorer_ai_wizard"] = None
     if "explorer_ai_prompt_input" not in st.session_state:
         st.session_state["explorer_ai_prompt_input"] = ""
+    if "explorer_last_chart_choices" not in st.session_state:
+        st.session_state["explorer_last_chart_choices"] = ["auto"]
+    if "explorer_toast_msg" not in st.session_state:
+        st.session_state["explorer_toast_msg"] = None
+    if "explorer_show_examples_override" not in st.session_state:
+        st.session_state["explorer_show_examples_override"] = False
+
     pending_prompt = st.session_state.pop("explorer_ai_pending_prompt", None)
     if pending_prompt is not None:
         st.session_state["explorer_ai_prompt_input"] = pending_prompt
+    should_focus_prompt = bool(st.session_state.pop("explorer_focus_prompt_input", False))
+
+    # Afficher un toast discret bas-droite s'il y en a un en file d'attente
+    toast_msg = st.session_state.pop("explorer_toast_msg", None)
+    if toast_msg:
+        _render_explorer_toast(toast_msg)
 
     with st.form("explorer_ai_dash_form", border=True):
         c_in, c_btn = st.columns([4.2, 1.3], gap="small")
@@ -554,366 +1121,743 @@ def _fragment_ai_dashboard(
                 total=format_int(len(df_full), lang),
             ),
             value=False,
+            key="explorer_ai_use_filtered_chk",
         )
 
-    # Exemples rapides de demandes de dashboard (placés sous le champ de description)
-    st.caption(t("ai_dash_examples_label", lang))
-    examples = [
-        (t("ai_dash_ex1_label", lang), t("ai_dash_ex1_prompt", lang)),
-        (t("ai_dash_ex2_label", lang), t("ai_dash_ex2_prompt", lang)),
-        (t("ai_dash_ex3_label", lang), t("ai_dash_ex3_prompt", lang)),
-        (t("ai_dash_ex4_label", lang), t("ai_dash_ex4_prompt", lang)),
-        (t("ai_dash_ex5_label", lang), t("ai_dash_ex5_prompt", lang)),
-        (t("ai_dash_ex6_label", lang), t("ai_dash_ex6_prompt", lang)),
-    ]
-    for row_start in (0, 3):
-        ex_cols = st.columns(3)
-        for offset, (lbl, prm) in enumerate(examples[row_start : row_start + 3]):
-            idx = row_start + offset
-            with ex_cols[offset]:
-                if st.button(lbl, use_container_width=True, help=prm, key=f"exp_ai_ex_{idx}"):
-                    st.session_state["explorer_ai_pending_prompt"] = prm
-                    st.rerun()
+    def _open_wizard_for(
+        prompt_str: str,
+        use_filt_val: bool,
+        *,
+        expand_advanced: bool = False,
+        preselect_types: list[str] | None = None,
+    ) -> None:
+        wiz_info = analyze_prompt_for_wizard(prompt_str.strip(), df_full, df_filtered, lang=lang)
+        st.session_state["explorer_ai_wizard"] = {
+            "open_token": uuid.uuid4().hex[:8],
+            "info": wiz_info,
+            "selected_types": list(preselect_types) if preselect_types else ["auto"],
+            "primary_var": wiz_info["primary_var"],
+            "group_by": wiz_info["group_by"],
+            "clip_outliers": True,
+            "use_filtered": bool(use_filt_val),
+            "expand_advanced": bool(expand_advanced),
+        }
 
-    def _run_pipeline_and_store(prompt_str: str, remarque_str: str | None = None, code_prec: str | None = None) -> bool:
-        source_df = df_filtered if use_filtered else df_full
+    def _run_server_generation(
+        *,
+        prompt_str: str,
+        selected_types: list[str],
+        primary_var: str,
+        secondary_var: str | None,
+        group_by: str,
+        clip_outliers: bool,
+        use_filt: bool,
+    ) -> None:
+        source_df = df_filtered if use_filt else df_full
         t0 = time.perf_counter()
         wait_placeholder = st.empty()
-        wait_title = t("wait_anim_dash_title", lang)
-        current_step = [t("wait_anim_dash_sub", lang)]
+        wait_title = "Génération du dashboard IA" if not is_en else "Generating AI dashboard"
 
-        def _render_wait_card(elapsed_s: float) -> None:
-            badge = _render_explorer_wait_badge_html(elapsed_s, lang=lang, running=True, failed=False)
+        def _show_step(step_txt: str) -> None:
+            badge = _render_explorer_wait_badge_html(time.perf_counter() - t0, lang=lang, running=True, failed=False)
             wait_placeholder.markdown(
-                render_waiting_animation_html(wait_title, current_step[0], wait_badge_html=badge),
+                render_waiting_animation_html(wait_title, step_txt, wait_badge_html=badge),
                 unsafe_allow_html=True,
             )
 
-        _render_wait_card(0.0)
-        with st.status(t("ai_dash_spinner", lang), expanded=False) as status_box:
-            progress_q: queue.Queue[str] = queue.Queue()
-            result_box: dict[str, object] = {}
-
-            def _progress_cb(msg: str) -> None:
-                progress_q.put(str(msg))
-
-            def _worker() -> None:
-                try:
-                    result_box["res"] = pipeline_detaille(
-                        df=source_df,
-                        demande=prompt_str,
-                        max_essais=3,
-                        remarque=remarque_str,
-                        code_precedent=code_prec,
-                        on_progress=_progress_cb,
-                        lang=lang,
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    result_box["exc"] = exc
-
-            worker = threading.Thread(target=_worker, name="explorer-dataviz-worker", daemon=True)
-            worker.start()
-
-            last_tick = time.perf_counter()
-            while worker.is_alive():
-                try:
-                    msg = progress_q.get(timeout=0.05)
-                    current_step[0] = msg
-                    status_box.write(msg)
-                    _render_wait_card(time.perf_counter() - t0)
-                    last_tick = time.perf_counter()
-                except queue.Empty:
-                    pass
-                now = time.perf_counter()
-                if now - last_tick >= 0.1:
-                    _render_wait_card(now - t0)
-                    last_tick = now
-
-            worker.join()
-            while not progress_q.empty():
-                try:
-                    msg = progress_q.get_nowait()
-                    current_step[0] = msg
-                    status_box.write(msg)
-                except queue.Empty:
-                    break
-
-            if "exc" in result_box:
-                exc = result_box["exc"]
-                elapsed_final = time.perf_counter() - t0
-                wait_placeholder.empty()
-                status_box.update(label=str(exc), state="error", expanded=True)
-                err_badge = _render_explorer_wait_badge_html(elapsed_final, lang=lang, running=False, failed=True)
-                if err_badge:
-                    st.markdown(f'<div class="explorer-result-head-row">{err_badge}</div>', unsafe_allow_html=True)
-                st.error(t("ai_dash_error", lang, error=str(exc)))
-                return False
-
-            res = result_box["res"]
-            assert isinstance(res, dict)
-
-            figs = res.get("figures") or []
-            html_bytes: bytes | None = None
-            html_path: str | None = None
-            if figs:
-                exports_dir = Path(__file__).resolve().parent.parent / "exports"
-                fname = f"dashboard_explorer_{uuid.uuid4().hex[:8]}.html"
-                try:
-                    html_path = exporter_dashboard(
-                        figs,
-                        chemin=str(exports_dir / fname),
-                        titre="Dashboard Astronomie — Exoplanètes NASA",
-                        sous_titre=f"Demande : {prompt_str}",
-                    )
-                except OSError:
-                    html_path = exporter_dashboard(
-                        figs,
-                        chemin=str(Path(tempfile.gettempdir()) / fname),
-                        titre="Dashboard Astronomie — Exoplanètes NASA",
-                        sous_titre=f"Demande : {prompt_str}",
-                    )
-                html_bytes = Path(html_path).read_bytes()
-                status_box.update(
-                    label=t("ai_dash_result_heading", lang, count=len(figs)),
-                    state="complete",
-                    expanded=False,
-                )
-            else:
-                status_box.update(label=t("ai_dash_failed", lang), state="error", expanded=True)
-
-            elapsed_final = time.perf_counter() - t0
-            wait_placeholder.empty()
-
-        reco_obj = res.get("recommandation")
-        reco_dict = reco_obj.model_dump() if reco_obj is not None else None
-        relances_g = res.get("relances_graphiques") or proposer_relances_graphiques(
-            demande=prompt_str,
-            reco=reco_dict,
-            lang=lang,
+        _show_step("Étape 1/3 : Analyse de la demande et vérification de cohérence…")
+        _show_step("Étape 2/3 : Calcul des données (NASA Exoplanet Archive)…")
+        gen_res = _cached_server_dashboard(
+            len(source_df),
+            source_df,
+            prompt_str,
+            tuple(selected_types),
+            primary_var,
+            secondary_var,
+            group_by,
+            clip_outliers,
+            theme,
+            lang,
+            total_full_rows=len(df_full),
+            use_filtered=use_filt,
         )
-        ok_gen = bool(res.get("succes")) and bool(figs)
-        st.session_state["explorer_ai_dashboard"] = {
-            "demande": prompt_str,
-            "succes": bool(res.get("succes")),
-            "figures_json": [json.loads(f.to_json()) for f in figs],
-            "recommandation": reco_dict,
-            "relances_graphiques": relances_g,
-            "code": res.get("code", ""),
-            "journal": res.get("journal") or [],
-            "resume": res.get("resume", ""),
-            "html_bytes": html_bytes,
-            "html_name": Path(html_path).name if html_path else "dashboard.html",
-            "html_path": html_path,
-            "nb_rows": len(source_df),
-            "wait_time_s": round(max(0.0, elapsed_final), 2),
-            "wait_status": "ok" if ok_gen else "error",
-        }
-        return True
+        _show_step("Étape 3/3 : Création des graphiques interactifs…")
+        artifacts = json.loads(json.dumps(gen_res["artifacts"]))
+        elapsed_final = round(max(0.01, time.perf_counter() - t0), 2)
+        wait_placeholder.empty()
 
+        saved_obj: dict = {
+            "demande": prompt_str,
+            "intent": gen_res.get("intent", "ambiguous"),
+            "succes": bool(artifacts),
+            "understood": gen_res["understood"],
+            "reasoning": gen_res["reasoning"],
+            "summary": gen_res["summary"],
+            "recap": gen_res["recap"],
+            "coherence_warnings": gen_res.get("coherence_warnings") or [],
+            "artifacts": artifacts,
+            "nb_rows": len(source_df),
+            "total_full_rows": len(df_full),
+            "use_filtered": use_filt,
+            "clip_outliers": clip_outliers,
+            "dataset_date": gen_res["dataset_date"],
+            "wait_time_s": elapsed_final,
+            "wait_status": "ok" if artifacts else "error",
+            "relances_graphiques": proposer_relances_graphiques(demande=prompt_str, reco=None, lang=lang),
+        }
+        html_bytes, html_name, html_path = _export_saved_dashboard_html(saved_obj, theme=theme)
+        saved_obj["html_bytes"] = html_bytes
+        saved_obj["html_name"] = html_name
+        saved_obj["html_path"] = html_path
+
+        st.session_state["explorer_ai_dashboard"] = saved_obj
+        st.session_state["explorer_ai_wizard"] = None
+        st.session_state["explorer_show_examples_override"] = False
+        st.session_state["explorer_scroll_to_result"] = True
+        st.session_state["explorer_toast_msg"] = (
+            f"Dashboard généré ({len(artifacts)} graphique{'s' if len(artifacts) > 1 else ''})"
+            if not is_en
+            else f"Dashboard ready ({len(artifacts)} chart{'s' if len(artifacts) > 1 else ''})"
+        )
+
+    # CORRECTION 1 : Clic sur le bouton OU touche Entrée dans le champ -> même comportement immédiat
     if gen_clicked:
         if not demande.strip():
             st.warning(t("ai_dash_empty_warning", lang))
         else:
-            if _run_pipeline_and_store(demande.strip()):
+            _open_wizard_for(demande.strip(), bool(use_filtered))
+            st.rerun()
+
+    saved_current = st.session_state.get("explorer_ai_dashboard")
+    has_active_dashboard = bool(saved_current and saved_current.get("artifacts"))
+    show_examples_override = bool(st.session_state.get("explorer_show_examples_override", False))
+
+    def _render_examples_cards() -> None:
+        st.markdown('<div class="exp-examples-wrap">', unsafe_allow_html=True)
+        st.caption(t("ai_dash_examples_label", lang))
+        examples = [
+            (t("ai_dash_ex1_label", lang), t("ai_dash_ex1_prompt", lang)),
+            (t("ai_dash_ex2_label", lang), t("ai_dash_ex2_prompt", lang)),
+            (t("ai_dash_ex3_label", lang), t("ai_dash_ex3_prompt", lang)),
+            (t("ai_dash_ex4_label", lang), t("ai_dash_ex4_prompt", lang)),
+            (t("ai_dash_ex5_label", lang), t("ai_dash_ex5_prompt", lang)),
+            (t("ai_dash_ex6_label", lang), t("ai_dash_ex6_prompt", lang)),
+        ]
+        for row_start in (0, 3):
+            ex_cols = st.columns(3)
+            for offset, (lbl, prm) in enumerate(examples[row_start : row_start + 3]):
+                idx = row_start + offset
+                with ex_cols[offset]:
+                    if st.button(lbl, use_container_width=True, help=prm, key=f"exp_ai_ex_{idx}"):
+                        st.session_state["explorer_ai_pending_prompt"] = prm
+                        st.session_state["explorer_show_examples_override"] = False
+                        _open_wizard_for(prm, bool(use_filtered))
+                        st.rerun()
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    # PARTIE 2 : Avant génération -> exemples affichés ; dès que les graphiques s'affichent -> Récap de votre demande
+    if not has_active_dashboard:
+        _render_examples_cards()
+    else:
+        recap = saved_current.get("recap") or {}
+        if not recap:
+            _, recap = build_plain_summary_and_recap(
+                prompt=str(saved_current.get("demande") or ""),
+                intent=str(saved_current.get("intent") or "ambiguous"),
+                artifacts=saved_current.get("artifacts") or [],
+                total_full=len(df_full),
+                nb_rows=int(saved_current.get("nb_rows") or len(df_full)),
+                use_filtered=bool(saved_current.get("use_filtered")),
+                dataset_date=str(saved_current.get("dataset_date") or ""),
+                lang=lang,
+            )
+            saved_current["recap"] = recap
+
+        recap_icon = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 2l1.8 4.8L17 8.5l-4.5 2.4L13.5 16 10 13.2 6.5 16l1-5.1L3 8.5l5.2-1.7z" fill="currentColor"/></svg>'
+        seeking_txt = str(recap.get("seeking") or "")
+        chosen_txt = str(recap.get("chosen") or "")
+        scope_txt = str(recap.get("scope") or "")
+
+        with st.container(border=True):
+            st.markdown(
+                f'<div class="exp-recap-card" role="status" aria-live="polite">'
+                f'<div class="exp-recap-head">'
+                f'<span class="exp-recap-icon">{recap_icon}</span>'
+                f'<span class="exp-recap-title">{"Request recap" if is_en else "Récap de votre demande"}</span>'
+                f"</div>"
+                f'<ul class="exp-recap-lines">'
+                f'<li><strong>{"What you want" if is_en else "Vous cherchez"} :</strong> <span data-dom-text="{html.escape(seeking_txt, quote=True)}">{html.escape(seeking_txt)}</span></li>'
+                f'<li><strong>{"Selected chart" if is_en else "Graphique choisi"} :</strong> <span data-dom-text="{html.escape(chosen_txt, quote=True)}">{html.escape(chosen_txt)}</span></li>'
+                f'<li><strong>{"Scope" if is_en else "Périmètre"} :</strong> <span data-dom-text="{html.escape(scope_txt, quote=True)}">{html.escape(scope_txt)}</span></li>'
+                f"</ul></div>",
+                unsafe_allow_html=True,
+            )
+
+            # Puces de mots-clés cliquables (cliquer ouvre le choix ou bascule le périmètre et relance)
+            kw_list = recap.get("keywords") or []
+            if kw_list:
+                st.markdown('<div class="exp-recap-kw-marker"></div>', unsafe_allow_html=True)
+                kw_cols = st.columns(min(len(kw_list), 6), gap="small")
+                for k_idx, kw in enumerate(kw_list[:6]):
+                    with kw_cols[k_idx]:
+                        kw_tip = (
+                            "Cliquer pour basculer le périmètre (complet / filtré)"
+                            if kw.get("kind") == "scope"
+                            else (
+                                "Cliquer pour changer le type de graphique"
+                                if kw.get("kind") == "type"
+                                else "Cliquer pour modifier cette variable ou ce regroupement"
+                            )
+                        )
+                        if st.button(
+                            str(kw.get("label") or ""),
+                            key=f"exp_recap_kw_{saved_current.get('html_name', 'r')}_{k_idx}",
+                            help=kw_tip,
+                            use_container_width=True,
+                        ):
+                            kind_kw = kw.get("kind")
+                            if kind_kw == "scope":
+                                next_filt = not bool(saved_current.get("use_filtered"))
+                                cur_types = [a["chart_type"] for a in (saved_current.get("artifacts") or [])] or ["auto"]
+                                first_sp = (saved_current.get("artifacts") or [{}])[0].get("spec") or {}
+                                _run_server_generation(
+                                    prompt_str=str(saved_current.get("demande") or ""),
+                                    selected_types=cur_types,
+                                    primary_var=str(first_sp.get("x") or "pl_eqt"),
+                                    secondary_var=first_sp.get("y"),
+                                    group_by=str(first_sp.get("group_by") or "planet_type"),
+                                    clip_outliers=bool(saved_current.get("clip_outliers", True)),
+                                    use_filt=next_filt,
+                                )
+                                st.rerun()
+                            elif kind_kw == "type":
+                                cur_types = [a["chart_type"] for a in (saved_current.get("artifacts") or [])] or ["auto"]
+                                _open_wizard_for(
+                                    str(saved_current.get("demande") or ""),
+                                    bool(saved_current.get("use_filtered")),
+                                    expand_advanced=False,
+                                    preselect_types=cur_types,
+                                )
+                                st.rerun()
+                            else:
+                                cur_types = [a["chart_type"] for a in (saved_current.get("artifacts") or [])] or ["auto"]
+                                _open_wizard_for(
+                                    str(saved_current.get("demande") or ""),
+                                    bool(saved_current.get("use_filtered")),
+                                    expand_advanced=True,
+                                    preselect_types=cur_types,
+                                )
+                                st.rerun()
+
+            # Actions du récap : Modifier la demande (principal), Revoir les exemples et Réinitialiser (secondaires)
+            st.markdown('<div class="exp-recap-actions-marker"></div>', unsafe_allow_html=True)
+            rb1, rb2, rb3 = st.columns([1.4, 1.4, 1.1], gap="small")
+            with rb1:
+                if st.button(
+                    "Modifier la demande" if not is_en else "Edit request",
+                    key="exp_recap_btn_edit",
+                    type="primary",
+                    use_container_width=True,
+                ):
+                    st.session_state["explorer_ai_pending_prompt"] = str(saved_current.get("demande") or "")
+                    st.session_state["explorer_focus_prompt_input"] = True
+                    st.rerun()
+            with rb2:
+                toggle_ex_lbl = (
+                    ("Masquer les exemples" if not is_en else "Hide examples")
+                    if show_examples_override
+                    else ("Revoir les exemples" if not is_en else "Show examples again")
+                )
+                if st.button(toggle_ex_lbl, key="exp_recap_btn_examples", use_container_width=True):
+                    st.session_state["explorer_show_examples_override"] = not show_examples_override
+                    st.rerun()
+            with rb3:
+                if st.button(
+                    "Réinitialiser" if not is_en else "Reset",
+                    key="exp_recap_btn_reset",
+                    use_container_width=True,
+                ):
+                    st.session_state["explorer_ai_dashboard"] = None
+                    st.session_state["explorer_ai_wizard"] = None
+                    st.session_state["explorer_show_examples_override"] = False
+                    st.session_state["explorer_toast_msg"] = "Affichage réinitialisé" if not is_en else "Dashboard reset"
+                    st.rerun()
+
+        if show_examples_override:
+            _render_examples_cards()
+
+    # --- PANNEAU COMPACT DE CHOIX DU TYPE DE GRAPHIQUE (VISIBLE SUR 1 SEULE VUE, JUSTE SOUS LE CHAMP) ---
+    wiz_state = st.session_state.get("explorer_ai_wizard")
+    if wiz_state:
+        w_info = wiz_state["info"]
+        sel_types: list[str] = list(wiz_state.get("selected_types") or ["auto"])
+        rec_map = {r["id"]: r["reason"] for r in (w_info.get("recommended") or [])}
+        disc_map = w_info.get("discouraged") or {}
+        open_token = str(wiz_state.get("open_token") or "wiz")
+
+        with st.container(border=True):
+            st.markdown('<div class="exp-wizard-panel-marker" data-exp-wizard-panel="1"></div>', unsafe_allow_html=True)
+
+            # 1. Une phrase compacte rappelant la demande comprise + bouton Modifier
+            u_col, mod_col = st.columns([4.6, 1.0], gap="small")
+            with u_col:
+                rec_inline = " · ".join(
+                    f"{chart_type_label(r['id'], lang)} ({r['reason']})"
+                    for r in (w_info.get("recommended") or [])[:2]
+                )
+                rec_line_html = (
+                    f'<div class="exp-wizard-rec-inline">✦ <strong>{"Recommended" if is_en else "Recommandés"} :</strong> {html.escape(rec_inline)}</div>'
+                    if rec_inline
+                    else ""
+                )
+                st.markdown(
+                    f'<div class="exp-wizard-understood">'
+                    f'<span class="exp-wizard-pill">{"Request" if is_en else "Demande comprise"}</span> '
+                    f'<span>{render_markdown_inline_code_html(w_info["understood"])}</span>'
+                    f"</div>{rec_line_html}",
+                    unsafe_allow_html=True,
+                )
+            with mod_col:
+                if st.button("Modifier" if not is_en else "Edit", use_container_width=True, key="exp_wiz_edit"):
+                    st.session_state["explorer_ai_wizard"] = None
+                    st.rerun()
+
+            # 2. Grille compacte 6×2 (tient sur une seule vue, multi-sélection, badges Recommandé)
+            st.markdown(
+                f'<div class="exp-wizard-section-title">{"Choose chart type(s)" if is_en else "Choisissez le type de graphique"} '
+                f'<span class="exp-wizard-hint">({"Space/click: select · Enter: generate · Esc: cancel" if is_en else "clic/Espace : choisir · Entrée : générer · Échap : annuler"})</span></div>',
+                unsafe_allow_html=True,
+            )
+
+            for row_i in range(0, len(CHART_TYPE_CATALOG), 6):
+                row_items = CHART_TYPE_CATALOG[row_i : row_i + 6]
+                cols = st.columns(6, gap="small")
+                for col_j, item in enumerate(row_items):
+                    cid = item["id"]
+                    is_sel = cid in sel_types
+                    is_rec = cid in rec_map
+                    is_disc = cid in disc_map
+                    lbl = item["label_en"] if is_en else item["label_fr"]
+                    short_desc = item["short_en"] if is_en else item["short_fr"]
+
+                    badge_html = ""
+                    if is_rec:
+                        badge_html = f'<span class="exp-tile-tag is-rec">{"Recommended" if is_en else "Recommandé"}</span>'
+                    elif is_disc:
+                        badge_html = f'<span class="exp-tile-tag is-disc">{"Not ideal" if is_en else "Déconseillé"}</span>'
+                    elif cid == "auto":
+                        badge_html = f'<span class="exp-tile-tag is-auto">{"Default" if is_en else "Par défaut"}</span>'
+
+                    tile_cls = "exp-type-tile is-compact"
+                    if is_sel:
+                        tile_cls += " is-selected"
+                    if is_rec:
+                        tile_cls += " is-recommended"
+                    if is_disc:
+                        tile_cls += " is-discouraged"
+
+                    tip_txt = rec_map.get(cid) or disc_map.get(cid) or (w_info.get("auto_explanation") if cid == "auto" else short_desc)
+
+                    with cols[col_j]:
+                        st.markdown(
+                            f'<div class="{tile_cls}" title="{html.escape(str(tip_txt or ""), quote=True)}">'
+                            f'<div class="exp-tile-head"><span class="exp-tile-svg">{item["svg"]}</span>{badge_html}</div>'
+                            f"</div>",
+                            unsafe_allow_html=True,
+                        )
+                        btn_lbl = f"✓ {lbl}" if is_sel else lbl
+                        if st.button(
+                            btn_lbl,
+                            key=f"exp_wiz_type_{cid}",
+                            type="primary" if is_sel else "secondary",
+                            help=str(tip_txt or short_desc),
+                            use_container_width=True,
+                        ):
+                            if cid == "auto":
+                                sel_types = ["auto"]
+                            else:
+                                sel_types = [x for x in sel_types if x != "auto"]
+                                if cid in sel_types:
+                                    sel_types.remove(cid)
+                                else:
+                                    sel_types.append(cid)
+                                if not sel_types:
+                                    sel_types = ["auto"]
+                            wiz_state["selected_types"] = sel_types
+                            st.session_state["explorer_last_chart_choices"] = list(sel_types)
+                            st.rerun()
+
+            # 3. Options avancées repliables (s'ouvrent automatiquement si l'utilisateur clique un mot-clé variable/groupe)
+            with st.expander(
+                "Options avancées (variable, regroupement, extrêmes, données)" if not is_en else "Advanced options",
+                expanded=bool(wiz_state.get("expand_advanced", False)),
+            ):
+                opt1, opt2, opt3, opt4 = st.columns([1.2, 1.2, 1.1, 1.1], gap="small")
+                var_opts = ["pl_eqt", "pl_rade", "pl_bmasse", "pl_orbper", "pl_insol", "st_teff", "sy_dist_ly"]
+                grp_opts = ["planet_type", "discoverymethod", "star_class", "disc_locale", "disc_facility"]
+                with opt1:
+                    cur_v = wiz_state.get("primary_var") if wiz_state.get("primary_var") in var_opts else "pl_eqt"
+                    wiz_state["primary_var"] = st.selectbox(
+                        "Variable principale" if not is_en else "Main variable",
+                        options=var_opts,
+                        index=var_opts.index(cur_v),
+                        format_func=lambda c: col_name_pretty(c, lang, True),
+                        key="exp_wiz_var_sel",
+                    )
+                with opt2:
+                    cur_g = wiz_state.get("group_by") if wiz_state.get("group_by") in grp_opts else "planet_type"
+                    wiz_state["group_by"] = st.selectbox(
+                        "Regrouper par" if not is_en else "Group by",
+                        options=grp_opts,
+                        index=grp_opts.index(cur_g),
+                        format_func=lambda c: col_name_pretty(c, lang, False),
+                        key="exp_wiz_grp_sel",
+                    )
+                with opt3:
+                    wiz_state["clip_outliers"] = bool(
+                        st.radio(
+                            "Valeurs extrêmes" if not is_en else "Extreme values",
+                            options=[True, False],
+                            index=0 if wiz_state.get("clip_outliers", True) else 1,
+                            format_func=lambda v: ("Masquer > P99" if not is_en else "Clip > P99") if v else ("Inclure toutes" if not is_en else "Include all"),
+                            key="exp_wiz_outliers_rad",
+                        )
+                    )
+                with opt4:
+                    wiz_state["use_filtered"] = bool(
+                        st.radio(
+                            "Données" if not is_en else "Dataset scope",
+                            options=[False, True],
+                            index=1 if wiz_state.get("use_filtered") else 0,
+                            format_func=lambda v: (
+                                f"Filtré ({format_int(len(df_filtered), lang)})"
+                                if v
+                                else f"Complet ({format_int(len(df_full), lang)})"
+                            ),
+                            key="exp_wiz_scope_rad",
+                        )
+                    )
+
+            # 4. Boutons Générer (Entrée), Passer cette étape, Annuler (Échap)
+            act_l, act_m, act_r = st.columns([1.6, 1.5, 1.0], gap="small")
+            with act_l:
+                confirm_gen = st.button(
+                    "Générer" if not is_en else "Generate",
+                    type="primary",
+                    use_container_width=True,
+                    key="exp_wiz_confirm_gen",
+                )
+            with act_m:
+                skip_gen = st.button(
+                    "Passer cette étape (l'IA choisit)" if not is_en else "Skip this step (AI chooses)",
+                    use_container_width=True,
+                    key="exp_wiz_skip_gen",
+                )
+            with act_r:
+                cancel_wiz = st.button(
+                    "Annuler" if not is_en else "Cancel",
+                    use_container_width=True,
+                    key="exp_wiz_cancel",
+                )
+
+            if cancel_wiz:
+                st.session_state["explorer_ai_wizard"] = None
+                st.rerun()
+            if confirm_gen or skip_gen:
+                chosen_list = ["auto"] if skip_gen else list(wiz_state.get("selected_types") or ["auto"])
+                st.session_state["explorer_last_chart_choices"] = list(chosen_list)
+                _run_server_generation(
+                    prompt_str=w_info["prompt"],
+                    selected_types=chosen_list,
+                    primary_var=wiz_state["primary_var"],
+                    secondary_var=w_info.get("secondary_var"),
+                    group_by=wiz_state["group_by"],
+                    clip_outliers=wiz_state["clip_outliers"],
+                    use_filt=wiz_state["use_filtered"],
+                )
                 st.rerun()
 
+        _inject_wizard_a11y_and_scroll(open_token, is_en=is_en)
+        return
+
+    # --- RENDU DU DASHBOARD GÉNÉRÉ (PARTIES 2, 3, 4) ---
     saved = st.session_state.get("explorer_ai_dashboard")
     if not saved:
         return
 
+    artifacts = saved.get("artifacts") or []
+    if not artifacts:
+        st.error(t("ai_dash_failed", lang))
+        return
+
     st.divider()
-    figs_json = saved.get("figures_json") or []
-    reco = saved.get("recommandation") or {}
-    reco_graphs = reco.get("graphiques") or []
+    st.markdown('<div data-exp-dashboard-result="1"></div>', unsafe_allow_html=True)
+    should_scroll_result = bool(st.session_state.pop("explorer_scroll_to_result", False))
+    source_df_active = df_filtered if saved.get("use_filtered") else df_full
 
-    def _render_single_ai_fig(fig_dict: dict, idx: int, height: int) -> None:
-        fig = go.Figure(fig_dict)
-        apply_plotly_theme(fig, theme_name=theme, height=height)
-        st.plotly_chart(fig, use_container_width=True, theme=None, config=PLOTLY_CONFIG, key=f"exp_ai_fig_{idx}")
-        if idx < len(reco_graphs):
-            g_meta = reco_graphs[idx]
-            g_type = str(g_meta.get("type") or "").upper()
-            justif = str(g_meta.get("justification") or "").strip()
-            if justif:
-                tag_txt = f"{t('ai_dash_chart_insight', lang)}" + (f" ({g_type})" if g_type else "")
-                st.markdown(
-                    f'<div class="ai-dash-insight"><strong>{html.escape(tag_txt)} :</strong> {html.escape(justif)}</div>',
-                    unsafe_allow_html=True,
-                )
-
-    if not saved.get("succes") or not figs_json:
-        err_badge = _render_explorer_wait_badge_html(
+    hdr_l, hdr_r = st.columns([2.2, 1.0])
+    with hdr_l:
+        wait_badge = _render_explorer_wait_badge_html(
             saved.get("wait_time_s"),
             lang=lang,
             running=False,
-            failed=True,
+            failed=(saved.get("wait_status") == "error"),
         )
-        if err_badge:
-            st.markdown(f'<div class="explorer-result-head-row">{err_badge}</div>', unsafe_allow_html=True)
-        st.error(t("ai_dash_failed", lang))
-    else:
-        hdr_l, hdr_r = st.columns([2.2, 1.0])
-        with hdr_l:
-            wait_badge = _render_explorer_wait_badge_html(
-                saved.get("wait_time_s"),
-                lang=lang,
-                running=False,
-                failed=(saved.get("wait_status") == "error"),
+        heading_txt = html.escape(t("ai_dash_result_heading", lang, count=len(artifacts)))
+        st.markdown(
+            f'<div class="explorer-result-head-row"><h3>{heading_txt}</h3>{wait_badge}</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(
+            t(
+                "ai_dash_result_meta",
+                lang,
+                rows=format_int(saved["nb_rows"], lang),
+                prompt=saved["demande"],
             )
-            heading_txt = html.escape(t("ai_dash_result_heading", lang, count=len(figs_json)))
-            st.markdown(
-                f'<div class="explorer-result-head-row"><h3>{heading_txt}</h3>{wait_badge}</div>',
-                unsafe_allow_html=True,
-            )
-            st.caption(
-                t(
-                    "ai_dash_result_meta",
-                    lang,
-                    rows=format_int(saved["nb_rows"], lang),
-                    prompt=saved["demande"],
-                )
-            )
-        with hdr_r:
-            if saved.get("html_bytes"):
-                st.download_button(
-                    label=t("ai_dash_download_html", lang),
-                    data=saved["html_bytes"],
-                    file_name=saved["html_name"],
-                    mime="text/html",
-                    type="primary",
-                    use_container_width=True,
-                    key=f"dl_exp_ai_{saved['html_name']}",
-                )
-
-        # Carte de synthèse IA (raisonnement + types de graphiques + source NASA)
-        if reco.get("raisonnement"):
-            types_badges = "".join(
-                f'<span class="sci-badge secondary">{html.escape(str(g.get("type", "")).upper())}</span>'
-                for g in reco_graphs
-                if g.get("type")
-            )
-            st.markdown(
-                f"""
-<div class="sci-card">
-  <h3>{html.escape(t("ai_dash_summary_title", lang))}</h3>
-  <p style="margin-bottom: 10px;">{html.escape(str(reco["raisonnement"]))}</p>
-  <div class="sci-badges">
-    <span class="sci-badge">NASA Exoplanet Archive · pscomppars</span>
-    {types_badges}
-  </div>
-</div>
-""",
-                unsafe_allow_html=True,
+        )
+    with hdr_r:
+        if saved.get("html_bytes"):
+            st.download_button(
+                label=t("ai_dash_download_html", lang),
+                data=saved["html_bytes"],
+                file_name=saved["html_name"],
+                mime="text/html",
+                type="primary",
+                use_container_width=True,
+                key=f"dl_exp_ai_{saved['html_name']}",
             )
 
-        # Mise en page adaptative : 1 pleine largeur, 2 côte à côte, 3 (2 haut + 1 large bas), 4+ grille 2x2
-        n_figs = len(figs_json)
-        if n_figs == 1:
-            _render_single_ai_fig(figs_json[0], 0, height=460)
-        elif n_figs == 3:
-            top_cols = st.columns(2, gap="medium")
-            with top_cols[0]:
-                _render_single_ai_fig(figs_json[0], 0, height=400)
-            with top_cols[1]:
-                _render_single_ai_fig(figs_json[1], 1, height=400)
-            _render_single_ai_fig(figs_json[2], 2, height=440)
-        else:
-            g_cols = st.columns(2, gap="medium")
-            for idx, fdict in enumerate(figs_json):
-                with g_cols[idx % 2]:
-                    _render_single_ai_fig(fdict, idx, height=410)
-
-        # Questions de relance cliquables proposant d'autres graphiques complémentaires (gras + souligné)
-        relances_graph = saved.get("relances_graphiques") or proposer_relances_graphiques(
-            demande=str(saved.get("demande") or ""),
-            reco=reco,
+    # PARTIE 1 : Bloc « Analyse & choix de visualisation IA » (3 lignes simples, badges utiles avec icône, cohérence garantie)
+    summary_data = saved.get("summary") or {}
+    if not summary_data:
+        summary_data, _ = build_plain_summary_and_recap(
+            prompt=str(saved.get("demande") or ""),
+            intent=str(saved.get("intent") or "ambiguous"),
+            artifacts=artifacts,
+            total_full=int(saved.get("total_full_rows") or len(df_full)),
+            nb_rows=int(saved.get("nb_rows") or len(source_df_active)),
+            use_filtered=bool(saved.get("use_filtered")),
+            dataset_date=str(saved.get("dataset_date") or ""),
             lang=lang,
         )
-        clicked_next_graph: str | None = None
-        followups_holder = None
-        if relances_graph:
-            followups_holder = st.empty()
-            with followups_holder.container():
-                st.caption(t("ai_dash_followups_label", lang))
-                st.markdown('<div class="assistant-followups-marker"></div>', unsafe_allow_html=True)
-                for g_idx, g_q in enumerate(relances_graph):
-                    if st.button(
-                        _escape_button_markdown(g_q),
-                        key=f"exp_ai_followup_{saved.get('html_name', 'dash')}_{g_idx}",
-                        use_container_width=True,
-                    ):
-                        clicked_next_graph = g_q
+        saved["summary"] = summary_data
 
-        if clicked_next_graph:
-            if followups_holder is not None:
-                followups_holder.empty()
-            st.session_state["explorer_ai_pending_prompt"] = clicked_next_graph
-            if _run_pipeline_and_store(clicked_next_graph):
-                st.rerun()
+    def _rebuild_single_artifact(idx: int, new_spec: ChartSpec) -> None:
+        fresh = build_chart_artifact(
+            source_df_active,
+            new_spec,
+            theme=theme,
+            lang=lang,
+            dataset_date=saved.get("dataset_date"),
+        )
+        fresh.pop("fig", None)
+        artifacts[idx] = fresh
+        saved["artifacts"] = artifacts
+        # Recalculer la cohérence, la synthèse 3 lignes et le récap à partir des nouvelles specs réelles
+        updated_specs = [ChartSpec.model_validate(a["spec"]) for a in artifacts]
+        _, new_warns = verify_plan_coherence(
+            intent=str(saved.get("intent") or "ambiguous"),
+            specs=updated_specs,
+            user_explicit=True,
+            lang=lang,
+        )
+        saved["coherence_warnings"] = new_warns
+        new_sum, new_recap = build_plain_summary_and_recap(
+            prompt=str(saved.get("demande") or ""),
+            intent=str(saved.get("intent") or "ambiguous"),
+            artifacts=artifacts,
+            total_full=int(saved.get("total_full_rows") or len(df_full)),
+            nb_rows=int(saved.get("nb_rows") or len(source_df_active)),
+            use_filtered=bool(saved.get("use_filtered")),
+            dataset_date=str(saved.get("dataset_date") or ""),
+            lang=lang,
+        )
+        saved["summary"] = new_sum
+        saved["recap"] = new_recap
+        hb, hn, hp = _export_saved_dashboard_html(saved, theme=theme)
+        saved["html_bytes"], saved["html_name"], saved["html_path"] = hb, hn, hp
+        st.session_state["explorer_ai_dashboard"] = saved
 
-        # Affinages rapides en 1 clic
-        st.caption(t("ai_dash_quick_refine_label", lang))
-        quick_refs = [
-            (t("ai_dash_ref1_label", lang), t("ai_dash_ref1_prompt", lang)),
-            (t("ai_dash_ref2_label", lang), t("ai_dash_ref2_prompt", lang)),
-            (t("ai_dash_ref3_label", lang), t("ai_dash_ref3_prompt", lang)),
-            (t("ai_dash_ref4_label", lang), t("ai_dash_ref4_prompt", lang)),
-        ]
-        ref_cols = st.columns(4)
-        quick_ref_clicked: str | None = None
-        for r_idx, (r_lbl, r_prm) in enumerate(quick_refs):
-            with ref_cols[r_idx]:
-                if st.button(r_lbl, use_container_width=True, help=r_prm, key=f"exp_ai_qref_{r_idx}"):
-                    quick_ref_clicked = r_prm
+    want_txt = str(summary_data.get("want_line") or "")
+    chart_txt = str(summary_data.get("chart_line") or "")
+    data_txt = str(summary_data.get("data_line") or "")
+    tech_cols = summary_data.get("tech_columns") or []
+    tech_tip = ("Colonnes utilisées : " + ", ".join(tech_cols)) if tech_cols else ""
 
-        # Affinage itératif libre du dashboard généré
-        with st.form("explorer_ai_refine_form", border=False):
-            r_in, r_btn = st.columns([3.5, 1.2], gap="small")
-            with r_in:
-                remarque_val = st.text_input(
-                    t("hitl_feedback_label", lang),
-                    placeholder=t("hitl_feedback_placeholder", lang),
-                )
-            with r_btn:
-                st.markdown('<div style="height: 28px;"></div>', unsafe_allow_html=True)
-                refine_clicked = st.form_submit_button(
-                    t("ai_dash_refine_btn", lang),
-                    use_container_width=True,
-                )
+    type_badges_html = "".join(
+        f'<span class="sci-badge secondary exp-badge-with-icon" title="{html.escape(tech_tip, quote=True)}">'
+        f'<span class="exp-badge-svg">{tb.get("svg", "")}</span>'
+        f'<span>{html.escape(str(tb.get("label") or ""))}</span></span>'
+        for tb in (summary_data.get("type_badges") or [])
+    )
+    missing_badge_html = (
+        f'<span class="sci-badge secondary exp-badge-missing">{html.escape(str(summary_data["missing_badge"]))}</span>'
+        if summary_data.get("missing_badge")
+        else ""
+    )
 
-        active_remarque = quick_ref_clicked or (remarque_val.strip() if refine_clicked and remarque_val.strip() else None)
-        if active_remarque:
-            if followups_holder is not None:
-                followups_holder.empty()
-            if _run_pipeline_and_store(
-                saved["demande"],
-                remarque_str=active_remarque,
-                code_prec=saved.get("code") or None,
+    st.markdown(
+        f'<div class="sci-card exp-summary-card">'
+        f'<h3>{html.escape(t("ai_dash_summary_title", lang))}</h3>'
+        f'<ul class="exp-summary-lines">'
+        f'<li><strong>{"You want" if is_en else "Vous voulez"} :</strong> <span data-dom-text="{html.escape(want_txt, quote=True)}">{html.escape(want_txt)}</span></li>'
+        f'<li><strong>{"Selected chart" if is_en else "Graphique choisi"} :</strong> <span data-dom-text="{html.escape(chart_txt, quote=True)}">{html.escape(chart_txt)}</span></li>'
+        f'<li><strong>{"Data" if is_en else "Données"} :</strong> <span data-dom-text="{html.escape(data_txt, quote=True)}">{html.escape(data_txt)}</span></li>'
+        f"</ul>"
+        f'<div class="sci-badges">'
+        f'<span class="sci-badge">{html.escape(str(summary_data.get("source_badge") or ""))}</span>'
+        f"{type_badges_html}"
+        f'<span class="sci-badge secondary">{html.escape(str(summary_data.get("count_badge") or ""))}</span>'
+        f"{missing_badge_html}"
+        f"</div></div>",
+        unsafe_allow_html=True,
+    )
+
+    # Note de cohérence + bouton « Passer en courbe / … » si l'utilisateur a choisi un type peu adapté
+    for w_idx, warn in enumerate(saved.get("coherence_warnings") or []):
+        wc1, wc2 = st.columns([3.8, 1.3], gap="small")
+        with wc1:
+            st.markdown(
+                f'<div class="exp-mismatch-banner" role="note">'
+                f'<span data-dom-text="{html.escape(str(warn.get("message") or ""), quote=True)}">{html.escape(str(warn.get("message") or ""))}</span>'
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+        with wc2:
+            if st.button(
+                str(warn.get("button_label") or "Passer au type conseillé"),
+                type="primary",
+                use_container_width=True,
+                key=f"exp_warn_switch_{saved.get('html_name', 'w')}_{w_idx}",
             ):
+                target_idx = int(warn.get("chart_idx") or 0)
+                if 0 <= target_idx < len(artifacts):
+                    cur_sp = ChartSpec.model_validate(artifacts[target_idx]["spec"])
+                    fixed_sp = switch_spec_type(cur_sp, str(warn.get("suggested_type") or "line"))
+                    _rebuild_single_artifact(target_idx, fixed_sp)
+                    st.session_state["explorer_toast_msg"] = f"Passé en {chart_type_label(fixed_sp.chart_type, lang).lower()}"
+                    st.rerun()
+
+    # Détails techniques repliables (noms exacts des colonnes uniquement ici et en infobulle)
+    if tech_cols:
+        with st.expander("Détails techniques (colonnes et spécifications)" if not is_en else "Technical details (columns & specs)", expanded=False):
+            cols_html = " ".join(f'<code class="sci-inline-code">{html.escape(c)}</code>' for c in tech_cols)
+            st.markdown(f'<div><strong>{"Columns used" if is_en else "Colonnes utilisées"} :</strong> {cols_html}</div>', unsafe_allow_html=True)
+            st.json([a["spec"] for a in artifacts])
+            st.caption(f"Moteur serveur déterministe + pipeline autonome `{pipeline_detaille.__name__}` disponible.")
+
+    def _render_single_artifact(art: dict, idx: int, height: int) -> None:
+        spec_obj = ChartSpec.model_validate(art["spec"])
+        with st.container(border=True):
+            # Ancre DOM pour export PNG/SVG et aria-label
+            st.markdown(f'<div class="exp-chart-anchor" data-exp-chart-idx="{idx}"></div>', unsafe_allow_html=True)
+
+            # En-tête : 1 seul badge réel par graphique (type + source) + n retenues + mention valeurs masquées
+            outlier_chip = ""
+            n_masked = int(art.get("masked_outliers") or 0)
+            if n_masked > 0:
+                mask_txt = f"{format_int(n_masked, lang)} extrêmes masqués"
+                outlier_chip = f'<span class="sci-badge secondary">{html.escape(mask_txt)}</span>'
+            st.markdown(
+                f'<div class="exp-chart-head">'
+                f'<span class="sci-badge">{html.escape(art["chart_type_label"])} · NASA pscomppars</span>'
+                f'<span class="sci-badge secondary">n = {html.escape(format_int(art["n_valid"], lang))} / {html.escape(format_int(art["total_n"], lang))}</span>'
+                f"{outlier_chip}</div>",
+                unsafe_allow_html=True,
+            )
+
+            # Barre d'actions par graphique : Changer de type instantanément, Agrandir, Afficher les valeurs extrêmes
+            c_sw, c_ext, c_zoom = st.columns([1.8, 1.5, 0.9], gap="small")
+            with c_sw:
+                compat = art.get("compatible_types") or [art["chart_type"]]
+                if art["chart_type"] not in compat:
+                    compat = [art["chart_type"]] + list(compat)
+                new_type = st.selectbox(
+                    "Changer de type de graphique" if not is_en else "Change chart type",
+                    options=compat,
+                    index=compat.index(art["chart_type"]),
+                    format_func=lambda ct_id: chart_type_label(ct_id, lang),
+                    key=f"exp_switch_type_{saved['html_name']}_{idx}",
+                    label_visibility="collapsed",
+                )
+                if new_type != art["chart_type"]:
+                    switched_spec = switch_spec_type(spec_obj, new_type)
+                    _rebuild_single_artifact(idx, switched_spec)
+                    st.session_state["explorer_toast_msg"] = f"Type changé : {chart_type_label(new_type, lang)}"
+                    st.rerun()
+            with c_ext:
+                if art.get("has_outliers_option"):
+                    show_ext = st.checkbox(
+                        "Afficher les valeurs extrêmes" if not is_en else "Show extreme values",
+                        value=not bool(spec_obj.clip_outliers),
+                        key=f"exp_show_ext_{saved['html_name']}_{idx}",
+                    )
+                    if show_ext == bool(spec_obj.clip_outliers):
+                        updated_spec = spec_obj.model_copy(update={"clip_outliers": not show_ext})
+                        _rebuild_single_artifact(idx, updated_spec)
+                        st.rerun()
+            with c_zoom:
+                if st.button("Agrandir" if not is_en else "Expand", key=f"exp_zoom_{saved['html_name']}_{idx}", use_container_width=True):
+                    _open_enlarged_chart_dialog(art, theme=theme, lang=lang)
+
+            # Figure Plotly interactive (accessible)
+            fig = go.Figure(art["fig_json"])
+            apply_plotly_theme(fig, theme_name=theme, height=height)
+            aria_desc = html.escape(f"{art['title']} — {art.get('reading_text', '')}", quote=True)
+            st.markdown(f'<div role="img" aria-label="{aria_desc}">', unsafe_allow_html=True)
+            st.plotly_chart(fig, use_container_width=True, theme=None, config=PLOTLY_CONFIG, key=f"exp_ai_fig_{saved['html_name']}_{idx}")
+            st.markdown("</div>", unsafe_allow_html=True)
+
+            # Export PNG / SVG par graphique
+            _render_chart_download_bar(idx, art["title"], theme=theme, lang=lang)
+
+            # Lecture du graphique exacte calculée côté serveur (chiffres clés en gras, rendu DOM)
+            reading_box_html = _render_reading_box_html(art, lang)
+            if reading_box_html:
+                st.markdown(reading_box_html, unsafe_allow_html=True)
+
+            # Tableau de données alternatif accessible
+            if art.get("table_records"):
+                with st.expander("Tableau de données (alternatif accessible)" if not is_en else "Data table (accessible alternative)", expanded=False):
+                    st.dataframe(pd.DataFrame(art["table_records"]), use_container_width=True, hide_index=True)
+
+    # Mise en page adaptative : 1 pleine largeur, 2 côte à côte, 3 (2 haut + 1 large bas)
+    n_arts = len(artifacts)
+    if n_arts == 1:
+        _render_single_artifact(artifacts[0], 0, height=460)
+    elif n_arts == 3:
+        top_cols = st.columns(2, gap="medium")
+        with top_cols[0]:
+            _render_single_artifact(artifacts[0], 0, height=410)
+        with top_cols[1]:
+            _render_single_artifact(artifacts[1], 1, height=410)
+        _render_single_artifact(artifacts[2], 2, height=440)
+    else:
+        g_cols = st.columns(2, gap="medium")
+        for idx, art in enumerate(artifacts):
+            with g_cols[idx % 2]:
+                _render_single_artifact(art, idx, height=420)
+
+    _inject_result_scroll_and_dom_readings(
+        scroll_to_result=should_scroll_result,
+        focus_prompt_input=should_focus_prompt,
+    )
+
+    # Suggestions de graphiques complémentaires (cliquer ouvre l'assistant de choix sur la nouvelle demande)
+    relances_graph = saved.get("relances_graphiques") or []
+    if relances_graph:
+        st.caption(t("ai_dash_followups_label", lang))
+        st.markdown('<div class="assistant-followups-marker"></div>', unsafe_allow_html=True)
+        for g_idx, g_q in enumerate(relances_graph[:3]):
+            if st.button(
+                _escape_button_markdown(g_q),
+                key=f"exp_ai_followup_{saved.get('html_name', 'dash')}_{g_idx}",
+                use_container_width=True,
+            ):
+                st.session_state["explorer_ai_pending_prompt"] = g_q
+                _open_wizard_for(g_q, bool(saved.get("use_filtered")))
                 st.rerun()
-
-    # Détails du pipeline DataViz (transparence complète pour l'évaluation DataViz)
-    reco = saved.get("recommandation")
-    if reco:
-        with st.expander(t("hitl_reco_expander", lang), expanded=False):
-            if reco.get("raisonnement"):
-                st.markdown(f"**{t('hitl_reasoning_label', lang)} :** {reco['raisonnement']}")
-            st.json(reco)
-
-    c_d1, c_d2 = st.columns(2, gap="medium")
-    with c_d1:
-        if saved.get("code"):
-            with st.expander(t("hitl_code_expander", lang), expanded=False):
-                st.code(saved["code"], language="python")
-    with c_d2:
-        if saved.get("journal"):
-            with st.expander(t("hitl_log_expander", lang), expanded=False):
-                for ligne in saved["journal"]:
-                    st.markdown(f"- {ligne}")
-
-    if saved.get("resume"):
-        with st.expander(t("ai_dash_resume_expander", lang), expanded=False):
-            st.code(saved["resume"], language="markdown")
 
 
 def render_explorer(df_full: pd.DataFrame, df_filtered: pd.DataFrame, max_points: int) -> None:
