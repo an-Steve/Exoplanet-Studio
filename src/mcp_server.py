@@ -358,9 +358,28 @@ def chercher_documentation(requete: str, k: int = 4) -> list[dict]:
         return [{"erreur": "`k` doit être un entier compris entre 1 et 6."}]
 
     try:
-        passages = rag.chercher(requete.strip(), k=k_borne)
+        from facts_store import format_fact_sheet_for_prompt, is_off_topic_for_exoplanet_corpus  # noqa: PLC0415
+
+        req_clean = requete.strip()
+        passages = rag.chercher(req_clean, k=k_borne)
         if not passages:
-            return [{"message": "Aucun passage trouvé dans le corpus pour cette requête."}]
+            hors_corpus, fiche = is_off_topic_for_exoplanet_corpus(req_clean)
+            if hors_corpus and fiche is not None:
+                src_info = fiche["sources"][0] if fiche.get("sources") else {}
+                return [
+                    {
+                        "hors_sujet_corpus": True,
+                        "source": src_info.get("label") or "NASA Planetary Fact Sheet",
+                        "url": src_info.get("url") or "https://nssdc.gsfc.nasa.gov/planetary/planetfact.html",
+                        "message": (
+                            "Ce sujet n'appartient pas au corpus local NASA Exoplanet Archive (pscomppars). "
+                            "Aucun extrait sur les exoplanètes ou pulsars n'a été injecté. "
+                            "Utilise exclusivement la fiche de faits vérifiés ci-dessous."
+                        ),
+                        "fiche_faits_verifies": format_fact_sheet_for_prompt(fiche),
+                    }
+                ]
+            return [{"message": "Aucun passage pertinent trouvé dans le corpus local pour cette requête."}]
         # Limiter la taille de chaque extrait pour préserver la fenêtre de contexte des modèles locaux
         return [
             {

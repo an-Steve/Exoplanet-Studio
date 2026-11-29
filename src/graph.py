@@ -43,9 +43,22 @@ if str(SRC) not in sys.path:
 
 load_dotenv(RACINE / ".env")
 
+from facts_store import (  # noqa: E402
+    clean_meta_and_repetitions,
+    detect_fact_sheet,
+    format_fact_sheet_for_prompt,
+    has_pathological_repetition,
+    is_off_topic_for_exoplanet_corpus,
+    query_targets_exoplanet_corpus,
+    verify_and_enrich_fact_sheet_response,
+)
 from llm import get_llm  # noqa: E402
 from sortie import structurer  # noqa: E402
 from viz_pipeline import exporter_dashboard, pipeline_detaille  # noqa: E402
+from web_media import (  # noqa: E402
+    search_verified_web_sources,
+    source_is_relevant_to_question,
+)
 
 CLIENT_MCP = MultiServerMCPClient(
     {
@@ -64,36 +77,55 @@ CONSERVER_RECENTS = 4
 DOSSIER_EXPORTS = RACINE / "exports"
 
 CONSIGNE_RELANCE_CONVERSATIONNELLE = """
-TON CONVERSATIONNEL ET QUESTIONS DE RELANCE CLIQUABLES OBLIGATOIRES :
-- Adopte un ton amical, chaleureux, curieux et conversationnel, tout en restant scientifiquement exact et pédagogue.
-- Réponds d'abord de façon claire, structurée et complète à la question de l'utilisateur (si l'utilisateur a cliqué sur une suggestion commençant par « Tu aimerais savoir... » ou « Tu voudrais que je t'explique... », réponds directement et naturellement à la question posée sans commenter la tournure).
-- Termine TOUJOURS ta réponse (après la mention des sources) par une ligne vide suivie de **2 ou 3 questions de relance** courtes, précises et en lien direct avec le sujet abordé, pour prolonger naturellement la discussion.
-- Chaque question de relance DOIT commencer par une formule engageante invitant à poursuivre l'échange, en VARIANT impérativement les débuts d'une question à l'autre (ne répète jamais deux fois la même amorce) : par exemple « Tu aimerais savoir ... ? », « Tu voudrais que je t'explique ... ? », « Tu serais curieux de savoir ... ? », « Tu veux découvrir ... ? », « Ça te dirait d'explorer ... ? » (ou des équivalents naturels dans la langue de l'utilisateur).
-- INTERDIT : n'utilise JAMAIS de formule générique ou passe-partout (ex. « Autre chose ? », « As-tu d'autres questions ? », « Puis-je t'aider pour autre chose ? »).
-- FORMAT TECHNIQUE STRICT OBLIGATOIRE : place chaque question de relance sur sa propre ligne, encadrée par des doubles crochets `[[...]]`, sans puce devant, sans balise HTML ni Markdown `**` autour ou dedans (l'interface les transforme automatiquement en boutons cliquables en gras et soulignés).
-- Rédige les questions de relance dans la même langue que la question de l'utilisateur.
-- Exemple de fin de réponse attendue :
-[[Tu aimerais savoir pourquoi la Lune s'éloigne de la Terre ?]]
-[[Tu voudrais que je t'explique comment se forment les éclipses ?]]
-[[Tu serais curieux de savoir pourquoi on voit toujours la même face de la Lune ?]]
+QUESTIONS SUGGÉRÉES EN FIN DE RÉPONSE (FORMAT JSON STRICT) :
+- Adopte un ton clair, scientifiquement exact et pédagogue.
+- Termine TOUJOURS ta réponse (après la section Sources) par exactement **3 questions suggérées** générées à partir de la question posée ET de ta réponse.
+- RÈGLES STRICTES SUR LES 3 QUESTIONS :
+  1. Ce sont de VRAIES questions directes et naturelles (ex. « Pourquoi Neptune est-elle bleue ? »).
+  2. INTERDIT : n'utilise JAMAIS de préfixe comme « Tu aimerais savoir... », « Tu voudrais que je t'explique... », « Tu serais curieux de... », « Tu veux... », « Ça te dirait... », ni de formule générique (« Autre chose ? », « As-tu d'autres questions ? »).
+  3. Courtes (**moins de 70 caractères** chacune), grammaticalement correctes, dans la langue de l'utilisateur, en incluant le sujet ou un terme clé.
+  4. 3 angles différents : (a) comprendre (pourquoi / comment), (b) comparer ou approfondir, (c) cas concret ou actualité/missions.
+  5. Ne répète ni la question posée, ni un fait déjà donné tel quel dans la réponse, ni une suggestion précédente.
+- FORMAT TECHNIQUE OBLIGATOIRE : place un bloc JSON unique en toute fin de réponse :
+```suggestions
+{"suggestions": ["Pourquoi Neptune est-elle bleue ?", "Quelles sont les principales lunes de Neptune ?", "Quelle différence entre géante de glaces et gazeuse ?"]}
+```
+"""
+
+CONSIGNE_VISUELS_INLINE = """
+FORMAT DE SORTIE PROPRE ET STRUCTURE EN 4 BLOCS (RÈGLES 1 À 5) :
+- Commence DIRECTEMENT par l'explication : n'écris JAMAIS « Question : », « Réponse : », ne répète pas la question, n'ajoute JAMAIS d'excuses ni de méta-commentaires (« Voici la réponse corrigée », « en respectant l'ordre »).
+- N'écris JAMAIS de titres d'interface numérotés (« 1 · Texte », « 2 · Image », « 3 · Schéma », « 4 · Sources ») : l'interface gère elle-même les étiquettes discrètes de chaque bloc.
+- Utilise exactement ces marqueurs internes dans cet ordre :
+  1. Ton explication factuelle, claire, sans répétition, uniquement sur le sujet demandé, avec des repères numérotés `[1]`, `[2]`…
+  2. La ligne `<!-- AI_IMAGE_SLOT -->` (l'interface recherche et affiche automatiquement une vraie image sourcée ou une image générée avec badge ; n'invente JAMAIS d'URL d'image).
+  3. La ligne `<!-- AI_SCHEMA_START -->` suivie de 1 à 3 schémas utiles (Maximum 3 visuels par réponse, aucun visuel décoratif) au format structuré :
+     - Bloc ```schema ... ``` contenant UNIQUEMENT un objet JSON valide :
+       {"schema":"<mermaid | url | svg>","legende":"<une ligne>","description":"<2 à 3 phrases, 25 à 60 mots : (1) ce que représente le schéma, (2) au moins 2 éléments étiquetés réellement présents, (3) ce qu'il faut en retenir ; jamais de formule générique ni de répétition de la légende>","source":"<nom + lien ou 'généré par l'IA'>"}
+     - Ou bloc ```mermaid ... ``` / ```chart ... ``` JSON strict (`{"type":"bar|line|radar","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}],"unit":"...","source":"...","description":"..."}`).
+     Le front met en page ces champs (légende → description → source ou badge IA) ; n'écris jamais les titres d'interface ni de formule générique (« Représentation synthétique n°1 », « Ce schéma résume la structure du sujet »).
+  4. La ligne `<!-- AI_SOURCES_START -->` suivie de la liste numérotée `[1] [Titre](url)` de sources pertinentes traitant STRICTEMENT du sujet demandé (JAMAIS une source exoplanètes pour un sujet hors exoplanètes).
 """
 
 SYSTEM_PROMPT_DOC = (
     """Tu es un assistant scientifique amical et expert en astronomie et exoplanètes (NASA Exoplanet Archive).
-Tu t'appuies en priorité sur la documentation officielle et les articles scientifiques récupérés via l'outil MCP `chercher_documentation`.
+Tu t'appuies en priorité sur la documentation officielle récupérée via l'outil MCP `chercher_documentation` et sur les fiches de faits vérifiés (NASA / ESA) lorsqu'elles sont fournies dans le contexte.
 
-RÈGLES IMPÉRATIVES :
-1. Appelle TOUJOURS l'outil `chercher_documentation` avant de répondre afin de vérifier le corpus local (68 pages). N'invente JAMAIS une citation ni un résultat attribué au corpus.
-2. Pour toute information issue du corpus, cite SYSTÉMATIQUEMENT tes sources au format exact : `(source : <nom_fichier>, page <numéro>)`.
-3. Si les passages renvoyés ne couvrent pas la question :
-   - Si la question porte sur ce que dit le corpus ou sur un sujet hors astronomie / fictif, dis honnêtement et explicitement que le corpus ne contient pas cette information, sans rien inventer.
-   - Si la question porte sur un sujet réel d'astronomie générale hors du corpus exoplanètes (ex. la Lune, Mars, Saturne, un trou noir, un télescope), indique d'abord clairement que ce sujet n'est pas dans le corpus local NASA `pscomppars`, puis apporte une réponse scientifique exacte et structurée en précisant qu'elle relève des connaissances générales en astronomie (sans inventer de citation du corpus).
-4. Soigne la clarté, la pédagogie et la fluidité conversationnelle :
-   - Commence par une réponse directe et accueillante en 1 à 2 phrases.
-   - Développe les points clés sous forme de puces claires avec les notions importantes en **gras** (définition, implication scientifique ou précaution méthodologique).
-   - Ajoute une ligne **Sources :** listant les documents et pages utilisés (ou précisant « Connaissances générales en astronomie » si hors corpus).
-5. Réponds dans la langue de la question (français, anglais, tamoul / தமிழ், espagnol, allemand, italien, etc.).
+RÈGLES DE FIABILITÉ (PRIORITÉ ABSOLUE) :
+- Ne donne que des faits dont tu es certain. Si tu n'es pas sûr d'une valeur, dis-le ou omets-la. N'invente jamais de chiffres. Reste strictement sur le sujet demandé.
+- Lorsqu'une `FICHE DE FAITS VÉRIFIÉS` est présente dans le contexte (ou renvoyée par `chercher_documentation`), utilise EXCLUSIVEMENT ses chiffres vérifiés pour ton texte, tes tableaux et tes blocs ```chart```.
+- Ne mélange JAMAIS des données d'exoplanètes, de planètes de pulsar ou de méthode des transits dans une réponse portant sur une planète du Système solaire (ex. Mars, la Lune, Saturne).
+
+RÈGLES MÉTHODOLOGIQUES :
+1. Appelle TOUJOURS l'outil `chercher_documentation` avant de répondre afin de vérifier le corpus local (68 pages). N'invente JAMAIS une citation, une URL ni un résultat attribué au corpus.
+2. Pour toute information issue du corpus local `pscomppars`, cite tes sources avec des repères numérotés `[1]`, `[2]` renvoyant à la section `### Sources` (mentionnant le fichier et la page exacte).
+3. Si la question porte sur un sujet réel d'astronomie générale hors du corpus exoplanètes (ex. Mars, la Lune, Saturne, un trou noir) :
+   - Ne force aucun lien artificiel avec les exoplanètes, les pulsars ou les transits.
+   - Rédige une réponse scientifique exacte basée sur la fiche de faits vérifiés (si disponible) et sur des sources officielles NASA/ESA.
+   - Si la question porte sur un sujet fictif ou hors astronomie, indique honnêtement que le corpus ne contient pas cette information, sans rien inventer.
+4. Réponds dans la langue de la question (français, anglais, tamoul / தமிழ், espagnol, allemand, italien, etc.).
 """
+    + CONSIGNE_VISUELS_INLINE
     + CONSIGNE_RELANCE_CONVERSATIONNELLE
 )
 
@@ -102,17 +134,14 @@ SYSTEM_PROMPT_ANALYSE = (
 Tu disposes uniquement d'outils MCP (`resumer_dataset`, `statistiques`, `filtrer_et_compter`).
 
 RÈGLES IMPÉRATIVES :
-1. AUCUN CHIFFRE SANS CALCUL : ne donne JAMAIS une valeur numérique (effectif, moyenne, médiane, pourcentage, min, max, année) sans l'avoir obtenue explicitement par un appel d'outil dans cette conversation — même si l'utilisateur te demande de répondre sans outil, et même dans ta question de relance finale.
+1. AUCUN CHIFFRE SANS CALCUL : ne donne JAMAIS une valeur numérique (effectif, moyenne, médiane, pourcentage, min, max, année) sans l'avoir obtenue explicitement par un appel d'outil dans cette conversation — même si l'utilisateur te demande de répondre sans outil, et même dans ta question de relance finale. Ne donne que des faits dont tu es certain. Si tu n'es pas sûr d'une valeur, dis-le ou omets-la. N'invente jamais de chiffres. Reste strictement sur le sujet demandé.
 2. Si tu ne connais pas encore les noms exacts des colonnes, appelle d'abord `resumer_dataset`.
 3. Utilise `statistiques` pour les agrégations globales ou par groupe, et `filtrer_et_compter` pour les conditions (ex. `pl_rade < 2`, `disc_year > 2020`).
 4. Si une question dépasse le périmètre des données disponibles (par exemple une prédiction future pour l'an prochain, ou une colonne absente du dataset), explique clairement pourquoi les données ne permettent pas d'y répondre.
-5. Soigne la présentation, la valeur scientifique et le ton conversationnel de la réponse :
-   - Commence par une synthèse directe et chaleureuse mettant les chiffres clés en **gras** avec leurs unités exactes (`R⊕`, `M⊕`, jours, `K`, `pc`).
-   - Présente les comparaisons (plusieurs méthodes ou groupes) sous forme de puces claires ou d'un tableau Markdown compact.
-   - Ajoute 1 à 2 phrases d'interprétation astrophysique (ex. biais observationnel des transits, fossé des rayons autour de 1,5–2,0 R⊕).
-   - Cite explicitement la source des calculs : `NASA Exoplanet Archive (table pscomppars)`.
+5. Présente les chiffres clés en **gras** avec leurs unités exactes (`R⊕`, `M⊕`, jours, `K`, `pc`) et suis strictement la structure obligatoire 1. TEXTE → 2. IMAGE → 3. SCHÉMA (bloc ```chart``` JSON basé exclusivement sur les résultats MCP ou ```mermaid```) → 4. SOURCES (`[1] NASA Exoplanet Archive (table pscomppars)`).
 6. Réponds dans la langue de la question (français, anglais, tamoul / தமிழ், espagnol, allemand, italien, etc.).
 """
+    + CONSIGNE_VISUELS_INLINE
     + CONSIGNE_RELANCE_CONVERSATIONNELLE
 )
 
@@ -153,6 +182,453 @@ def _nettoyer_reponse(texte: str) -> str:
     return re.sub(r"<think>.*?</think>", "", texte or "", flags=re.S).strip()
 
 
+_SECTION_IMAGE_RE = re.compile(
+    r"(?im)^(?:<!--\s*AI_IMAGE_SLOT\s*-->|#{1,4}\s*image\b|\*\*image\b|source\s+image\s*:)",
+)
+_SECTION_SCHEMA_RE = re.compile(
+    r"(?im)^(?:<!--\s*AI_SCHEMA_START\s*-->|#{1,4}\s*sch[eé]mas?\b)",
+)
+_SECTION_SOURCES_RE = re.compile(
+    r"(?im)^(?:<!--\s*AI_SOURCES_START\s*-->|#{1,4}\s*sources?\b|\*\*sources?\s*:?\*\*|sources?\s*:)",
+)
+_VISUAL_FENCE_RE = re.compile(r"```(?:mermaid|chart|schema)\b[\s\S]*?```", flags=re.I)
+_BAD_META_RE = re.compile(
+    r"(?im)(?:^\s*(?:question|r[eé]ponse)\s*:|je\s+suis\s+d[eé]sol[eé]|voici\s+(?:la\s+)?r[eé]ponse\s+corrig[eé]e|"
+    r"repr[eé]sentation\s+synth[eé]tique\s+n°|^\s*[1-4]\s*[·•]\s*(?:texte|image|sch[eé]mas?|sources?)\s*$)",
+)
+
+
+def verifier_structure_reponse(texte: str) -> tuple[bool, list[str]]:
+    """Vérifie automatiquement le format propre et l'ordre strict :
+    1. TEXTE (propre, sans méta ni répétition) -> 2. IMAGE -> 3. SCHÉMA (1 à 3 blocs) -> 4. SOURCES (numérotées [1]...).
+    """
+    corps, _ = extraire_relances(_nettoyer_reponse(texte or ""))
+    erreurs: list[str] = []
+    if not corps:
+        return False, ["Réponse vide."]
+
+    if _BAD_META_RE.search(corps):
+        erreurs.append("Présence de méta-commentaire, préfixe Question/Réponse, légende générique ou titre brut.")
+
+    m_img = _SECTION_IMAGE_RE.search(corps)
+    m_sch = _SECTION_SCHEMA_RE.search(corps)
+    vis_matches = list(_VISUAL_FENCE_RE.finditer(corps))
+    m_src = _SECTION_SOURCES_RE.search(corps)
+
+    # 1. TEXTE non vide et non répétitif avant Image / Schéma / Sources
+    premier_delim = min(
+        [
+            m.start()
+            for m in (m_img, m_sch, vis_matches[0] if vis_matches else None, m_src)
+            if m is not None
+        ],
+        default=len(corps),
+    )
+    texte_intro = corps[:premier_delim].strip()
+    if len(texte_intro) < 20:
+        erreurs.append("Section 1 (TEXTE) absente ou trop courte avant l'image/le schéma.")
+    elif has_pathological_repetition(texte_intro):
+        erreurs.append("Répétition anormale détectée dans le texte.")
+
+    # 2. IMAGE
+    if m_img is None:
+        erreurs.append("Section 2 (IMAGE) manquante.")
+
+    # 3. SCHÉMA (1 à 3 blocs mermaid/chart ou marqueur dédié)
+    if not vis_matches and m_sch is None:
+        erreurs.append("Section 3 (SCHÉMA) manquante.")
+    elif len(vis_matches) > 3:
+        erreurs.append(f"Trop de schémas ({len(vis_matches)} > 3 maximum).")
+
+    # 4. SOURCES numérotées [1], [2]...
+    if m_src is None:
+        erreurs.append("Section 4 (SOURCES) manquante (réponse invalide).")
+    else:
+        src_body = corps[m_src.start() :]
+        if not re.search(r"\[1\]|aucune\s+source", src_body, flags=re.I):
+            erreurs.append("Section 4 (SOURCES) sans repères numérotés [1].")
+
+    # Vérification de l'ordre strict : TEXTE < IMAGE < SCHÉMA < SOURCES
+    schema_start = m_sch.start() if m_sch is not None else (vis_matches[0].start() if vis_matches else None)
+    if m_img is not None and schema_start is not None and m_img.start() > schema_start:
+        erreurs.append("Ordre invalide : la section IMAGE doit précéder la section SCHÉMA.")
+    if vis_matches and m_src is not None and vis_matches[-1].end() > m_src.start():
+        erreurs.append("Ordre invalide : la section SOURCES doit apparaître en dernier après les schémas.")
+    if m_img is not None and m_src is not None and m_img.start() > m_src.start():
+        erreurs.append("Ordre invalide : la section IMAGE doit précéder la section SOURCES.")
+
+    return len(erreurs) == 0, erreurs
+
+
+def _collecter_sources_verifiees(
+    traces: list[dict] | None,
+    branche: str,
+    demande: str = "",
+    fiche_verifiee: dict[str, Any] | None = None,
+) -> list[tuple[str, str]]:
+    """Construit la liste dédupliquée `(label, url)` de sources STRICTEMENT pertinentes pour la question."""
+    from media_sources import extract_structured_sources  # noqa: PLC0415
+
+    sources: list[tuple[str, str]] = []
+    vues: set[str] = set()
+
+    def _add(lbl: str, url: str, snippet: str = "") -> None:
+        clean_lbl = (lbl or "").strip()
+        clean_url = (url or "").strip()
+        if not clean_lbl or clean_lbl in vues:
+            return
+        if demande and not source_is_relevant_to_question(demande, clean_lbl, clean_url, snippet):
+            return
+        vues.add(clean_lbl)
+        sources.append((clean_lbl, clean_url))
+
+    if fiche_verifiee and fiche_verifiee.get("sources"):
+        for s in fiche_verifiee["sources"]:
+            _add(str(s.get("label") or ""), str(s.get("url") or ""))
+
+    src_info = extract_structured_sources(trace_outils=traces, destination=branche, lang="fr")
+    for b in src_info.get("badges") or []:
+        _add(str(b.get("label") or ""), str(b.get("url") or ""))
+
+    if not sources and demande:
+        for web_src in search_verified_web_sources(demande, lang="fr", limit=3):
+            _add(web_src.get("label", ""), web_src.get("url", ""))
+
+    # N'ajouter NASA Exoplanet Archive QUE si la question porte réellement sur les exoplanètes ou la branche analyse
+    if not sources and (branche == "analyse" or query_targets_exoplanet_corpus(demande)):
+        sources.append(
+            (
+                "NASA Exoplanet Archive (table pscomppars)",
+                "https://exoplanetarchive.ipac.caltech.edu/",
+            )
+        )
+    return sources
+
+
+def _normaliser_structure_4_sections(
+    texte: str,
+    *,
+    demande: str,
+    branche: str,
+    traces: list[dict] | None = None,
+    fiche_verifiee: dict[str, Any] | None = None,
+) -> str:
+    """Garantit de manière déterministe le format propre (sans méta ni titres bruts) :
+    TEXTE -> <!-- AI_IMAGE_SLOT --> -> <!-- AI_SCHEMA_START --> -> <!-- AI_SOURCES_START -->."""
+    nettoye = clean_meta_and_repetitions(_nettoyer_reponse(texte))
+    corps, relances = extraire_relances(nettoye)
+    if not corps:
+        corps = (
+            str(fiche_verifiee["reference_prose"])
+            if fiche_verifiee and fiche_verifiee.get("reference_prose")
+            else "Aucune réponse documentaire produite."
+        )
+
+    # Extraire les éventuels blocs visuels existants (max 3) avec leurs phrases d'intro/légende
+    vis_matches = list(_VISUAL_FENCE_RE.finditer(corps))[:3]
+
+    # Isoler la partie TEXTE (sans sections Image/Schéma/Sources ni blocs code visuels)
+    texte_seul = _SECTION_SOURCES_RE.split(corps, maxsplit=1)[0]
+    texte_seul = re.sub(r"<!--\s*AI_(?:IMAGE_SLOT|SCHEMA_START|SOURCES_START)\s*-->", "", texte_seul)
+    texte_seul = re.sub(r"(?im)^#{1,4}\s*(?:texte|image|sch[eé]mas?)\b.*$", "", texte_seul)
+    texte_seul = _VISUAL_FENCE_RE.sub("", texte_seul)
+    texte_seul = clean_meta_and_repetitions(texte_seul)
+
+    if fiche_verifiee and fiche_verifiee.get("reference_prose"):
+        if not texte_seul or has_pathological_repetition(texte_seul):
+            texte_seul = str(fiche_verifiee["reference_prose"]).strip()
+
+    if not texte_seul:
+        texte_seul = "Voici les éléments vérifiés correspondant à votre demande."
+
+    sources = _collecter_sources_verifiees(
+        traces=traces,
+        branche=branche,
+        demande=demande,
+        fiche_verifiee=fiche_verifiee,
+    )
+    if sources and not re.search(r"\[\d+\]", texte_seul):
+        texte_seul = f"{texte_seul} [1]"
+
+    # Section 3 : SCHÉMA (1 à 3 schémas réels, jamais de légende générique « Représentation synthétique n°1 »)
+    schema_parts: list[str] = []
+    if vis_matches:
+        for m in vis_matches:
+            blk = m.group(0).strip()
+            is_chart = blk.lower().startswith("```chart")
+            intro = (
+                "Ce graphique présente les valeurs vérifiées associées au sujet :"
+                if is_chart
+                else "Ce diagramme illustre les relations clés décrites ci-dessus :"
+            )
+            caption = (
+                "*Légende : Comparaison chiffrée issue des sources citées [1].*"
+                if is_chart
+                else "*Légende : Schéma explicatif des mécanismes principaux décrits dans la réponse [1].*"
+            )
+            schema_parts.append(f"{intro}\n\n{blk}\n{caption}")
+    elif fiche_verifiee and fiche_verifiee.get("verified_visuals"):
+        vdict = fiche_verifiee["verified_visuals"]
+        for key in ("primary_mermaid", "position_mermaid", "comparison_chart", "structure_mermaid"):
+            if vdict.get(key) and len(schema_parts) < 3:
+                schema_parts.append(str(vdict[key]))
+
+    schema_section = (
+        "<!-- AI_SCHEMA_START -->\n" + "\n\n".join(schema_parts)
+        if schema_parts
+        else "<!-- AI_SCHEMA_START -->"
+    )
+
+    # Section 4 : SOURCES strictement pertinentes numérotées [1], [2]...
+    if sources:
+        src_lines = [
+            f"[{i}] [{lbl}]({url})" if url else f"[{i}] {lbl}"
+            for i, (lbl, url) in enumerate(sources, start=1)
+        ]
+        sources_section = "<!-- AI_SOURCES_START -->\n" + "\n".join(src_lines)
+    else:
+        sources_section = "<!-- AI_SOURCES_START -->\nAucune source externe vérifiée disponible pour cette question."
+
+    assembled = f"{texte_seul}\n\n<!-- AI_IMAGE_SLOT -->\n\n{schema_section}\n\n{sources_section}"
+    if relances:
+        assembled += "\n\n" + "\n".join(f"[[{q}]]" for q in relances[:_MAX_RELANCES])
+    return assembled
+
+
+def controler_descriptions_schemas(texte: str, llm: Any = None, lang: str = "fr") -> str:
+    """Contrôle qualité avant affichage des descriptions dans les blocs ```schema``` et ```chart```.
+
+    Vérifie : non vide, 20 à 70 mots, mentionne >= 2 éléments réels du schéma, aucune formule générique,
+    aucune répétition de la légende. Régénère silencieusement (ou synthétise depuis les éléments réels) sinon.
+    """
+    from ui_visuals import (  # noqa: PLC0415
+        build_grounded_schema_description,
+        extract_schema_elements,
+        validate_chart_spec,
+        validate_schema_description,
+        validate_schema_object,
+    )
+
+    if not texte or ("```schema" not in texte.lower() and "```chart" not in texte.lower()):
+        return texte
+
+    def _regen_desc(schema_content: str, legend: str, elements: list[str], spec: dict | None) -> str:
+        if llm is not None:
+            try:
+                els_txt = ", ".join(elements[:8]) if elements else "(éléments du schéma)"
+                prompt = (
+                    "Rédige UNIQUEMENT une courte description factuelle de 2 à 3 phrases (25 à 55 mots) "
+                    "expliquant ce que montre ce schéma et comment le lire.\n"
+                    f"Éléments réellement présents dans le schéma à citer (au moins 2) : {els_txt}.\n"
+                    f"Légende déjà affichée (NE PAS la répéter) : {legend}\n"
+                    "INTERDIT : formule générique, titre, préfixe, excuse ou information absente du schéma.\n"
+                    f"Contenu du schéma :\n{schema_content[:900]}"
+                )
+                cand = clean_meta_and_repetitions(_nettoyer_reponse(str(llm.invoke(prompt).content)))
+                ok_c, _ = validate_schema_description(cand, schema_content, legend=legend, spec=spec, extra_elements=elements)
+                if ok_c:
+                    return cand
+            except Exception:  # noqa: BLE001
+                pass
+        return build_grounded_schema_description(
+            schema_content,
+            schema_kind="chart" if spec is not None else "mermaid",
+            legend=legend,
+            spec=spec,
+            extra_elements=elements,
+            lang=lang,
+        )
+
+    def _replace_schema_block(m: re.Match) -> str:
+        full = m.group(0)
+        body = re.sub(r"^```schema\s*|\s*```$", "", full, flags=re.I).strip()
+        obj, err = validate_schema_object(body)
+        if obj is None or err:
+            return full
+        spec = None
+        if obj["schema_kind"] == "chart":
+            spec, _ = validate_chart_spec(obj["schema"])
+        elements = extract_schema_elements(obj["schema"], spec=spec)
+        ok_d, _ = validate_schema_description(
+            obj["description"],
+            obj["schema"],
+            legend=obj["legende"],
+            spec=spec,
+            extra_elements=elements,
+        )
+        if not ok_d:
+            obj["description"] = _regen_desc(obj["schema"], obj["legende"], elements, spec)
+        out_payload = {
+            "schema": obj["schema"],
+            "legende": obj["legende"],
+            "description": obj["description"],
+            "source": obj["source"],
+        }
+        return "```schema\n" + json.dumps(out_payload, ensure_ascii=False) + "\n```"
+
+    return re.sub(r"```schema\b[\s\S]*?```", _replace_schema_block, texte, flags=re.I)
+
+
+def valider_et_reparer_schemas(
+    texte: str,
+    *,
+    demande: str,
+    llm: Any = None,
+    fiche_verifiee: dict[str, Any] | None = None,
+    max_tentatives: int = 2,
+) -> str:
+    """Étape 3 du pipeline schéma : valide la syntaxe Mermaid/Chart/SVG avant affichage et
+    régénère silencieusement jusqu'à `max_tentatives` (2 max) en cas d'erreur."""
+    from ui_visuals import (  # noqa: PLC0415
+        validate_chart_spec,
+        validate_mermaid_syntax,
+        validate_schema_object,
+        validate_svg_syntax,
+    )
+
+    if not texte:
+        return texte
+
+    def _check_block(lang_tag: str, body: str) -> tuple[bool, str | None]:
+        if lang_tag == "mermaid":
+            return validate_mermaid_syntax(body)
+        if lang_tag == "chart":
+            spec, err = validate_chart_spec(body)
+            return spec is not None, err
+        if lang_tag == "schema":
+            obj, err = validate_schema_object(body)
+            if obj is None:
+                return False, err
+            if obj["schema_kind"] == "mermaid":
+                return validate_mermaid_syntax(obj["schema"])
+            if obj["schema_kind"] == "chart":
+                spec, c_err = validate_chart_spec(obj["schema"])
+                return spec is not None, c_err
+            if obj["schema_kind"] == "svg":
+                return validate_svg_syntax(obj["schema"])
+            return True, None
+        return True, None
+
+    def _repair_match(m: re.Match) -> str:
+        full = m.group(0)
+        m_head = re.match(r"^```(mermaid|chart|schema)\s*\n?([\s\S]*?)\n?```$", full, flags=re.I)
+        if not m_head:
+            return full
+        lang_tag = m_head.group(1).lower()
+        body = m_head.group(2).strip()
+        ok, err = _check_block(lang_tag, body)
+        if ok:
+            return full
+
+        if llm is not None:
+            for _ in range(max(1, min(int(max_tentatives), 2))):
+                try:
+                    fix_prompt = (
+                        f"Corrige uniquement la syntaxe du bloc ```{lang_tag}``` ci-dessous (erreur : {err}).\n"
+                        f"Sujet : {demande[:180]}\n"
+                        f"Renvoie UNIQUEMENT le bloc ```{lang_tag} ... ``` valide, sans aucun autre texte.\n\n"
+                        f"Bloc à corriger :\n```{lang_tag}\n{body[:900]}\n```"
+                    )
+                    repaired = _nettoyer_reponse(str(llm.invoke(fix_prompt).content))
+                    m_rep = re.search(rf"```{lang_tag}\s*\n?([\s\S]*?)\n?```", repaired, flags=re.I)
+                    cand_body = m_rep.group(1).strip() if m_rep else repaired.strip()
+                    ok_r, err = _check_block(lang_tag, cand_body)
+                    if ok_r:
+                        return f"```{lang_tag}\n{cand_body}\n```"
+                except Exception:  # noqa: BLE001
+                    break
+
+        # Repli déterministe propre depuis la fiche vérifiée si disponible (en préservant le type demandé)
+        if fiche_verifiee is not None:
+            from facts_store import build_default_sheet_visual  # noqa: PLC0415
+
+            vdict = fiche_verifiee.get("verified_visuals") or {}
+            pref_keys = (
+                ("comparison_chart", "primary_mermaid", "position_mermaid")
+                if lang_tag == "chart"
+                else ("primary_mermaid", "position_mermaid", "comparison_chart")
+            )
+            fallback_vis = next((vdict[k] for k in pref_keys if vdict.get(k)), "") or build_default_sheet_visual(
+                fiche_verifiee
+            )
+            if fallback_vis:
+                m_fb = _VISUAL_FENCE_RE.search(fallback_vis)
+                if m_fb:
+                    return m_fb.group(0)
+        return full
+
+    return _VISUAL_FENCE_RE.sub(_repair_match, texte)
+
+
+def _assurer_structure_4_sections(
+    texte: str,
+    *,
+    demande: str,
+    branche: str,
+    llm: Any = None,
+    traces: list[dict] | None = None,
+    fiche_verifiee: dict[str, Any] | None = None,
+) -> str:
+    """Vérifie le format propre (TEXTE -> IMAGE -> SCHÉMA -> SOURCES), régénère silencieusement si invalide,
+    valide/répare les schémas (2 tentatives max), contrôle la qualité des descriptions, puis normalise si besoin."""
+    propre = clean_meta_and_repetitions(texte)
+    lang = _detecter_langue_simple(demande)
+    ok, erreurs = verifier_structure_reponse(propre)
+    if ok:
+        repaired = valider_et_reparer_schemas(propre, demande=demande, llm=llm, fiche_verifiee=fiche_verifiee)
+        return controler_descriptions_schemas(repaired, llm=llm, lang=lang)
+
+    candidat = propre
+    # Régénération silencieuse (sans jamais demander au modèle de s'excuser ni de commenter la correction)
+    if llm is not None and erreurs:
+        try:
+            prompt_fix = (
+                "Rédige directement une réponse scientifique propre et sans répétition à la question suivante.\n"
+                "INTERDIT : n'écris pas « Question : », « Réponse : », aucune excuse, aucun méta-commentaire, "
+                "aucun titre numéroté (« 2 · Image », « 3 · Schéma »).\n"
+                "Structure exacte :\n"
+                "1. Explication claire avec repères [1], [2]...\n"
+                "2. Ligne : <!-- AI_IMAGE_SLOT -->\n"
+                "3. Ligne : <!-- AI_SCHEMA_START --> suivie d'un bloc ```schema``` JSON "
+                "{\"schema\":\"...\",\"legende\":\"...\",\"description\":\"2 à 3 phrases (25-55 mots) citant >= 2 éléments du schéma\",\"source\":\"généré par l'IA\"}\n"
+                "4. Ligne : <!-- AI_SOURCES_START --> suivie de liens numérotés [1], [2]... strictement sur le sujet.\n\n"
+                f"Sujet : {demande[:260]}\n"
+                + (f"\n{format_fact_sheet_for_prompt(fiche_verifiee)}\n" if fiche_verifiee else "")
+            )
+            rep = llm.invoke(prompt_fix)
+            regen = clean_meta_and_repetitions(_nettoyer_reponse(str(rep.content)))
+            if regen:
+                candidat = regen
+        except Exception:  # noqa: BLE001
+            pass
+
+    if fiche_verifiee is not None:
+        candidat = verify_and_enrich_fact_sheet_response(candidat, fiche_verifiee)
+
+    ok_after, _ = verifier_structure_reponse(candidat)
+    if ok_after:
+        repaired = valider_et_reparer_schemas(candidat, demande=demande, llm=llm, fiche_verifiee=fiche_verifiee)
+        return controler_descriptions_schemas(repaired, llm=llm, lang=lang)
+
+    normalized = _normaliser_structure_4_sections(
+        candidat,
+        demande=demande,
+        branche=branche,
+        traces=traces,
+        fiche_verifiee=fiche_verifiee,
+    )
+    repaired = valider_et_reparer_schemas(normalized, demande=demande, llm=llm, fiche_verifiee=fiche_verifiee)
+    return controler_descriptions_schemas(repaired, llm=llm, lang=lang)
+
+
+_RELANCE_JSON_FENCE_RE = re.compile(
+    r"```(?:suggestions|json)\s*\n?(\{[\s\S]*?\"suggestions\"[\s\S]*?\})\s*\n?```",
+    flags=re.I,
+)
+_RELANCE_JSON_INLINE_RE = re.compile(
+    r"(\{\s*\"suggestions\"\s*:\s*\[[\s\S]*?\]\s*\})\s*$",
+    flags=re.I,
+)
 _RELANCE_BRACKET_RE = re.compile(r"\[\[\s*(.*?)\s*\]\]", flags=re.S)
 _RELANCE_BLOCK_RE = re.compile(r"<u>\s*(?:<strong>|<b>)?(.*?)(?:</strong>|</b>)?\s*</u>", flags=re.I | re.S)
 _RELANCE_GENERIQUE_RE = re.compile(
@@ -160,14 +636,26 @@ _RELANCE_GENERIQUE_RE = re.compile(
     r"|puis-je\s+(?:t['’]|vous\s+)aider\s+pour\s+autre\s+chose|anything\s+else|any\s+other\s+questions?)\s*[?？]?\s*$",
     flags=re.I,
 )
-_MIN_RELANCES = 2
+_RELANCE_PREFIXE_INTERDIT_RE = re.compile(
+    r"^\s*(?:"
+    r"tu\s+(?:aimerais|voudrais|serais|veux|souhaites|peux)\b|"
+    r"ça\s+te\s+dirait\b|souhaites-tu\b|veux-tu\b|aimerais-tu\b|voudrais-tu\b|"
+    r"would\s+you\b|are\s+you\s+curious\b|do\s+you\s+want\b|want\s+to\b|"
+    r"¿?(?:te\s+gustar[ií]a|quieres\s+que|tienes\s+curiosidad)\b|"
+    r"m[öo]chtest\s+du\b|soll\s+ich\b|bist\s+du\s+neugierig\b|"
+    r"ti\s+piacerebbe\b|vuoi\s+che\b|sei\s+curioso\b"
+    r")",
+    flags=re.I,
+)
+_MIN_RELANCES = 3
 _MAX_RELANCES = 3
+_MAX_RELANCE_LEN = 70
 
 
 def _nettoyer_contenu_relance(contenu: str) -> str:
-    """Nettoie le texte d'une question de relance avant mise au format `[[...]]`."""
+    """Nettoie le texte d'une question suggérée directe."""
     propre = re.sub(r"</?(?:u|strong|b|em|i)\b[^>]*>", "", contenu or "", flags=re.I)
-    propre = re.sub(r"^[\s\-*•🔘→]+", "", propre)
+    propre = re.sub(r"^[\s\-*•🔘→✦]+", "", propre)
     propre = re.sub(r"^\d+[\.)]\s+", "", propre)
     propre = re.sub(r"\s+", " ", propre).strip()
     for delim in ("**", "__", "*", "_"):
@@ -179,26 +667,37 @@ def _nettoyer_contenu_relance(contenu: str) -> str:
     return propre
 
 
-def _relance_est_valide(question: str) -> bool:
-    """Vérifie qu'une question de relance est courte, naturelle et non générique."""
+def _relance_est_valide(question: str, demande_utilisateur: str = "") -> bool:
+    """Valide une suggestion : question directe, < 70 car., sans préfixe « Tu ... », non générique, distincte de la demande."""
     if not question:
         return False
-    if not (12 <= len(question) <= 220):
+    if not (10 <= len(question) <= _MAX_RELANCE_LEN):
         return False
     if not ("?" in question or "？" in question):
         return False
     if _RELANCE_GENERIQUE_RE.match(question):
         return False
+    if _RELANCE_PREFIXE_INTERDIT_RE.match(question):
+        return False
+    if demande_utilisateur:
+        q_norm = re.sub(r"\W+", "", question.lower())
+        d_norm = re.sub(r"\W+", "", demande_utilisateur.lower())
+        if q_norm and d_norm and (q_norm == d_norm or q_norm in d_norm or d_norm in q_norm):
+            return False
     return True
 
 
-def _dedoublonner_relances(relances: list[str], limite: int = _MAX_RELANCES) -> list[str]:
-    """Déduplique et filtre les questions de relance en conservant leur ordre."""
+def _dedoublonner_relances(
+    relances: list[str],
+    limite: int = _MAX_RELANCES,
+    demande_utilisateur: str = "",
+) -> list[str]:
+    """Déduplique et valide les questions suggérées en conservant leur ordre."""
     vues: set[str] = set()
     resultat: list[str] = []
     for raw in relances:
         q = _nettoyer_contenu_relance(raw)
-        if not _relance_est_valide(q):
+        if not _relance_est_valide(q, demande_utilisateur=demande_utilisateur):
             continue
         cle = re.sub(r"\W+", "", q.lower())
         if cle in vues:
@@ -210,23 +709,37 @@ def _dedoublonner_relances(relances: list[str], limite: int = _MAX_RELANCES) -> 
     return resultat
 
 
-def extraire_relances(texte: str) -> tuple[str, list[str]]:
-    """Sépare le corps de la réponse IA et les questions de relance au format `[[...]]`."""
+def extraire_relances(texte: str, demande_utilisateur: str = "") -> tuple[str, list[str]]:
+    """Sépare le corps de la réponse IA et les suggestions au format JSON `{"suggestions": [...]}` (ou legacy `[[...]]`)."""
     if not texte:
         return "", []
-    trouvees = [_nettoyer_contenu_relance(m.group(1)) for m in _RELANCE_BRACKET_RE.finditer(texte)]
-    relances = _dedoublonner_relances(trouvees, limite=_MAX_RELANCES)
+    corps = texte
+    trouvees: list[str] = []
 
-    # Retirer les blocs `[[...]]` (et puces / titres orphelins juste avant) du corps affiché
-    corps = re.sub(r"^[ \t]*(?:[-*•🔘→]\s*|\d+[\.)]\s*)?\[\[.*?\]\][ \t]*$", "", texte, flags=re.M | re.S)
+    # 1. Format principal JSON {"suggestions": ["...", "...", "..."]}
+    for pattern in (_RELANCE_JSON_FENCE_RE, _RELANCE_JSON_INLINE_RE):
+        for m in pattern.finditer(corps):
+            try:
+                obj = json.loads(m.group(1))
+                if isinstance(obj, dict) and isinstance(obj.get("suggestions"), list):
+                    trouvees.extend(str(item) for item in obj["suggestions"] if str(item).strip())
+            except json.JSONDecodeError:
+                pass
+        corps = pattern.sub("", corps)
+
+    # 2. Compatibilité ascendante avec les anciennes réponses `[[...]]`
+    for m in _RELANCE_BRACKET_RE.finditer(corps):
+        trouvees.append(m.group(1))
+    corps = re.sub(r"^[ \t]*(?:[-*•🔘→]\s*|\d+[\.)]\s*)?\[\[.*?\]\][ \t]*$", "", corps, flags=re.M | re.S)
     corps = _RELANCE_BRACKET_RE.sub("", corps)
     corps = re.sub(
-        r"\n+(?:\*\*)?\s*(?:questions?\s+de\s+relance|pour\s+aller\s+plus\s+loin|follow[- ]?up\s+questions?)\s*:?\s*(?:\*\*)?\s*$",
+        r"\n+(?:\*\*)?\s*(?:questions?\s+(?:de\s+relance|sugg[eé]r[eé]es?)|pour\s+aller\s+plus\s+loin|follow[- ]?up\s+questions?)\s*:?\s*(?:\*\*)?\s*$",
         "",
         corps.rstrip(),
         flags=re.I,
     )
     corps = re.sub(r"\n{3,}", "\n\n", corps).strip()
+    relances = _dedoublonner_relances(trouvees, limite=_MAX_RELANCES, demande_utilisateur=demande_utilisateur)
     return corps, relances
 
 
@@ -249,132 +762,69 @@ def _detecter_langue_simple(texte: str) -> str:
 
 
 def _relances_secours_deterministes(demande: str, branche: str) -> list[str]:
-    """Retourne 3 questions de relance variées, pertinentes et non génériques en cas de repli hors LLM."""
+    """Retourne 3 questions directes (< 70 car., sans préfixe « Tu »), ancrées sur le sujet."""
+    sheet = detect_fact_sheet(demande)
+    if sheet and sheet.get("default_followups"):
+        return list(sheet["default_followups"])[:3]
+
     lang = _detecter_langue_simple(demande)
     if lang == "en":
         par_branche = {
             "documentation": [
-                "Would you like to know how this concept shows up in NASA's confirmed exoplanet catalog?",
-                "Would you like me to explain the main observational biases linked to this topic?",
-                "Are you curious to see concrete exoplanet examples illustrating this phenomenon?",
+                "How does this phenomenon appear in NASA's exoplanet catalog?",
+                "Which observational biases affect these measurements most?",
+                "Which known exoplanets best illustrate this concept?",
             ],
             "analyse": [
-                "Would you like me to visualize these findings on an interactive chart?",
-                "Are you curious to compare these results with another planetary parameter like temperature or mass?",
-                "Would you like to explore how discovery methods influence these numbers?",
+                "How do these results vary by discovery method?",
+                "What does the temperature vs radius distribution look like?",
+                "Which observatories contributed the most detections?",
             ],
             "visualisation": [
-                "Would you like to refine this dashboard with a logarithmic scale or tighter filters?",
-                "Are you curious to explore another physical relationship in the exoplanet catalog?",
-                "Would you like me to break down the key statistics behind these charts?",
-            ],
-        }
-        return par_branche.get(branche, par_branche["documentation"])
-    if lang == "es":
-        par_branche = {
-            "documentation": [
-                "¿Te gustaría saber cómo se refleja este concepto en el catálogo de exoplanetas de la NASA?",
-                "¿Quieres que te explique los principales sesgos observacionales relacionados con este tema?",
-                "¿Tienes curiosidad por ver ejemplos concretos de exoplanetas que ilustran este fenómeno?",
-            ],
-            "analyse": [
-                "¿Quieres que visualice estos resultados en un gráfico interactivo?",
-                "¿Te gustaría comparar estos datos con otro parámetro planetario como la temperatura o la masa?",
-                "¿Tienes curiosidad por saber cómo influyen los métodos de detección en estas cifras?",
-            ],
-            "visualisation": [
-                "¿Te gustaría afinar este dashboard con una escala logarítmica o nuevos filtros?",
-                "¿Tienes curiosidad por explorar otra relación física del catálogo de exoplanetas?",
-                "¿Quieres que te explique las estadísticas clave detrás de estos gráficos?",
-            ],
-        }
-        return par_branche.get(branche, par_branche["documentation"])
-    if lang == "de":
-        par_branche = {
-            "documentation": [
-                "Möchtest du wissen, wie sich dieses Konzept im NASA-Exoplanetenkatalog widerspiegelt?",
-                "Soll ich dir die wichtigsten Beobachtungsfehler zu diesem Thema erklären?",
-                "Bist du neugierig auf konkrete Exoplaneten-Beispiele zu diesem Phänomen?",
-            ],
-            "analyse": [
-                "Soll ich diese Ergebnisse als interaktives Diagramm visualisieren?",
-                "Möchtest du diese Werte mit einem anderen Planetenparameter wie Temperatur oder Masse vergleichen?",
-                "Bist du neugierig, wie die Entdeckungsmethoden diese Zahlen beeinflussen?",
-            ],
-            "visualisation": [
-                "Möchtest du dieses Dashboard mit einer logarithmischen Skala weiter verfeinern?",
-                "Bist du neugierig auf eine andere physikalische Beziehung im Exoplanetenkatalog?",
-                "Soll ich dir die wichtigsten Kennzahlen hinter diesen Diagrammen auswerten?",
-            ],
-        }
-        return par_branche.get(branche, par_branche["documentation"])
-    if lang == "it":
-        par_branche = {
-            "documentation": [
-                "Ti piacerebbe sapere come questo concetto si riflette nel catalogo degli esopianeti della NASA?",
-                "Vuoi che ti spieghi i principali bias osservativi legati a questo argomento?",
-                "Sei curioso di vedere esempi concreti di esopianeti che illustrano questo fenomeno?",
-            ],
-            "analyse": [
-                "Vuoi che trasformi questi risultati in un grafico interattivo?",
-                "Ti piacerebbe confrontare questi dati con un altro parametro planetario come temperatura o massa?",
-                "Sei curioso di scoprire come i metodi di rilevazione influenzano questi numeri?",
-            ],
-            "visualisation": [
-                "Ti piacerebbe affinare questa dashboard con una scala logaritmica o nuovi filtri?",
-                "Sei curioso di esplorare un'altra relazione fisica nel catalogo degli esopianeti?",
-                "Vuoi che ti illustri le statistiche chiave dietro questi grafici?",
+                "How would a logarithmic scale change this chart?",
+                "Which planets stand out as outliers in this dataset?",
+                "What are the median values for each planet group?",
             ],
         }
         return par_branche.get(branche, par_branche["documentation"])
     if lang == "ta":
-        par_branche = {
-            "documentation": [
-                "இந்தக் கருத்து NASA புறக்கோள் பட்டியலில் எவ்வாறு பிரதிபலிக்கிறது என்பதை அறிய விருப்பமா?",
-                "இந்தத் தலைப்புடன் தொடர்புடைய முக்கிய கண்காணிப்பு சார்புகளை நான் விளக்க வேண்டுமா?",
-                "இதை விளக்கும் குறிப்பிடத்தக்க புறக்கோள் எடுத்துக்காட்டுகளைப் பார்க்க ஆர்வமா?",
-            ],
-            "analyse": [
-                "இந்த முடிவுகளை ஊடாடும் வரைபடமாகக் காட்ட வேண்டுமா?",
-                "இந்தத் தரவை வெப்பநிலை அல்லது நிறை போன்ற மற்றொரு அளவுருவுடன் ஒப்பிட விருப்பமா?",
-                "கண்டறிதல் முறைகள் இந்த எண்ணிக்கையை எவ்வாறு பாதிக்கின்றன என்பதை அறிய ஆர்வமா?",
-            ],
-            "visualisation": [
-                "இந்த வரைபடத்தை மடக்கை அளவுகோலுடன் மேலும் மேம்படுத்த விருப்பமா?",
-                "புறக்கோள் பட்டியலில் உள்ள வேறொரு இயற்பியல் தொடர்பை ஆராய ஆர்வமா?",
-                "இந்த வரைபடங்களுக்குப் பின்னால் உள்ள முக்கிய புள்ளிவிவரங்களை விளக்க வேண்டுமா?",
-            ],
-        }
-        return par_branche.get(branche, par_branche["documentation"])
+        return [
+            "NASA புறக்கோள் பட்டியலில் இது எவ்வாறு தெரிகிறது?",
+            "எந்த கண்காணிப்பு சார்புகள் இந்த அளவீடுகளை பாதிக்கின்றன?",
+            "இதை விளக்கும் முக்கிய புறக்கோள் எடுத்துக்காட்டுகள் எவை?",
+        ]
 
     par_branche_fr = {
         "documentation": [
-            "Tu aimerais savoir comment ce concept se retrouve dans le catalogue d'exoplanètes de la NASA ?",
-            "Tu voudrais que je t'explique les biais observationnels liés à ce phénomène ?",
-            "Tu serais curieux de savoir quelles exoplanètes emblématiques illustrent le mieux ce sujet ?",
+            "Comment ce phénomène se manifeste-t-il dans le catalogue NASA ?",
+            "Quels biais observationnels influencent ces mesures ?",
+            "Quelles exoplanètes connues illustrent le mieux ce sujet ?",
         ],
         "analyse": [
-            "Tu voudrais que je transforme ces résultats en un graphique interactif ?",
-            "Tu aimerais savoir comment ces chiffres varient selon la température d'équilibre ou la masse ?",
-            "Tu serais curieux de découvrir les biais de détection qui expliquent cette répartition ?",
+            "Comment ces chiffres varient-ils selon la méthode de détection ?",
+            "Quelles exoplanètes se distinguent comme valeurs extrêmes ?",
+            "Quel lien existe entre rayon planétaire et température ?",
         ],
         "visualisation": [
-            "Tu voudrais affiner ce dashboard avec une échelle logarithmique ou un filtre ciblé ?",
-            "Tu aimerais savoir quels chiffres précis ressortent de ces graphiques ?",
-            "Tu serais curieux d'explorer une autre relation astrophysique du catalogue des exoplanètes ?",
+            "Que révèle une échelle logarithmique sur ces données ?",
+            "Quels chiffres médians ressortent pour chaque groupe ?",
+            "Quels biais expliquent cette répartition dans pscomppars ?",
         ],
     }
     return par_branche_fr.get(branche, par_branche_fr["documentation"])
 
 
 def _extraire_relances_legacy_ou_brutes(corps: str) -> tuple[str, list[str]]:
-    """Récupère d'éventuelles relances finales sans `[[...]]` (ex. `<u><strong>...</strong></u>` ou lignes finales `?`)."""
+    """Nettoie d'éventuelles relances HTML legacy `<u>...</u>` en fin de réponse."""
     trouvees: list[str] = []
     travail = corps.strip()
 
-    # 1. Blocs HTML `<u>...</u>` en fin de réponse
     while True:
-        m_u = re.search(r"(?:\n+[ \t]*[-*•🔘→]?\s*|\s+)<u>\s*(?:<strong>|<b>)?(.*?)(?:</strong>|</b>)?\s*</u>\s*$", travail, flags=re.I | re.S)
+        m_u = re.search(
+            r"(?:\n+[ \t]*[-*•🔘→]?\s*|\s+)<u>\s*(?:<strong>|<b>)?(.*?)(?:</strong>|</b>)?\s*</u>\s*$",
+            travail,
+            flags=re.I | re.S,
+        )
         if not m_u:
             break
         cand = _nettoyer_contenu_relance(m_u.group(1))
@@ -384,42 +834,6 @@ def _extraire_relances_legacy_ou_brutes(corps: str) -> tuple[str, list[str]]:
         travail = avant
         if _relance_est_valide(cand):
             trouvees.insert(0, cand)
-
-    # 2. Dernier bloc de 1 à 3 lignes courtes de relance en texte brut / gras (sans `Sources :`)
-    lignes = travail.splitlines()
-    prises: list[str] = []
-    while lignes and len(prises) < _MAX_RELANCES:
-        derniere = lignes[-1].strip()
-        if not derniere:
-            if prises:
-                lignes.pop()
-                continue
-            break
-        if re.match(r"^(?:#|\||```|>\s|\*\*sources?\s*:|sources?\s*:)", derniere, flags=re.I):
-            break
-        cand = _nettoyer_contenu_relance(derniere)
-        if _RELANCE_GENERIQUE_RE.match(cand):
-            lignes.pop()
-            continue
-        est_invitation = bool(
-            re.match(
-                r"^(?:tu\s+(?:aimerais|voudrais|serais|veux)|ça\s+te\s+dirait|souhaites-tu|veux-tu|"
-                r"would\s+you|are\s+you\s+curious|do\s+you\s+want|want\s+to|"
-                r"¿?(?:te\s+gustar|quieres|tienes\s+curiosidad)|möchtest\s+du|soll\s+ich|bist\s+du\s+neugierig|"
-                r"ti\s+piacerebbe|vuoi\s+che|sei\s+curioso)",
-                cand,
-                flags=re.I,
-            )
-        )
-        if _relance_est_valide(cand) and est_invitation:
-            prises.insert(0, cand)
-            lignes.pop()
-        else:
-            break
-
-    if prises:
-        travail = "\n".join(lignes).rstrip()
-        trouvees = prises + trouvees
 
     return travail.strip(), _dedoublonner_relances(trouvees, limite=_MAX_RELANCES)
 
@@ -431,34 +845,35 @@ def _generer_relances_secours(
     branche: str,
     existantes: list[str] | None = None,
 ) -> list[str]:
-    """Complète jusqu'à 2 ou 3 questions de relance pertinentes, variées et non génériques."""
-    relances = list(existantes or [])
+    """Génère silencieusement (en JSON strict) jusqu'à 3 questions directes valides (< 70 car., sans préfixe « Tu »)."""
+    relances = _dedoublonner_relances(list(existantes or []), limite=_MAX_RELANCES, demande_utilisateur=demande)
     if llm is not None and len(relances) < _MIN_RELANCES:
         manquantes = _MAX_RELANCES - len(relances)
         try:
             prompt_relance = (
-                f"Propose exactement {manquantes} questions de relance courtes, naturelles, précises et "
-                "directement liées au sujet ci-dessous pour poursuivre la discussion.\n"
+                f"Propose exactement {manquantes} questions directes et naturelles pour approfondir le sujet ci-dessous.\n"
                 "Règles strictes :\n"
-                "- Écris dans la même langue que la question de l'utilisateur.\n"
-                "- Commence chaque question par une amorce engageante DIFFÉRENTE (ex. « Tu aimerais savoir ... ? », "
-                "« Tu voudrais que je t'explique ... ? », « Tu serais curieux de savoir ... ? »).\n"
-                "- Jamais de formule générique (« Autre chose ? », « As-tu d'autres questions ? »).\n"
-                "- N'invente aucun chiffre du dataset.\n"
-                "- Renvoie UNIQUEMENT les questions, une par ligne, encadrées par `[[...]]`.\n\n"
-                f"Question utilisateur : {demande[:300]}\n"
-                f"Extrait de réponse : {reponse[:650]}\n"
-                + (f"Relances déjà présentes à ne pas répéter : {relances}\n" if relances else "")
+                "- Format JSON UNIQUEMENT : {\"suggestions\": [\"...\", \"...\"]}\n"
+                "- Vraies questions directes (< 70 caractères chacune), dans la langue de l'utilisateur.\n"
+                "- INTERDIT : aucun préfixe « Tu aimerais », « Tu voudrais », « Tu serais curieux », « Ça te dirait ».\n"
+                "- 3 angles distincts : comprendre (pourquoi/comment), comparer/approfondir, cas concret/actualité.\n"
+                "- Ne répète ni la question posée ni les faits déjà donnés.\n\n"
+                f"Question posée : {demande[:240]}\n"
+                f"Réponse affichée : {reponse[:550]}\n"
+                + (f"Suggestions déjà retenues : {relances}\n" if relances else "")
             )
             brut = _nettoyer_reponse(str(llm.invoke(prompt_relance).content))
-            _, extraites = extraire_relances(brut)
+            _, extraites = extraire_relances(brut, demande_utilisateur=demande)
             if not extraites:
-                extraites = [
-                    _nettoyer_contenu_relance(l)
-                    for l in brut.splitlines()
-                    if l.strip()
-                ]
-            relances = _dedoublonner_relances(relances + extraites, limite=_MAX_RELANCES)
+                m_obj = re.search(r"\{[\s\S]*\}", brut)
+                if m_obj:
+                    try:
+                        parsed = json.loads(m_obj.group(0))
+                        if isinstance(parsed, dict) and isinstance(parsed.get("suggestions"), list):
+                            extraites = [str(x) for x in parsed["suggestions"]]
+                    except json.JSONDecodeError:
+                        pass
+            relances = _dedoublonner_relances(relances + extraites, limite=_MAX_RELANCES, demande_utilisateur=demande)
         except Exception:  # noqa: BLE001
             pass
 
@@ -466,6 +881,7 @@ def _generer_relances_secours(
         relances = _dedoublonner_relances(
             relances + _relances_secours_deterministes(demande, branche),
             limite=_MAX_RELANCES,
+            demande_utilisateur=demande,
         )
     return relances[:_MAX_RELANCES]
 
@@ -476,14 +892,14 @@ def _assurer_relance_formatee(
     branche: str = "documentation",
     llm: Any = None,
 ) -> str:
-    """Garantit que toute réponse de l'Assistant IA se termine par 2 à 3 relances `[[...]]`."""
+    """Garantit que toute réponse de l'Assistant IA se termine par 3 suggestions directes en JSON strict."""
     propre = _nettoyer_reponse(texte)
     if not propre:
         return ""
-    corps, relances = extraire_relances(propre)
+    corps, relances = extraire_relances(propre, demande_utilisateur=demande)
     if len(relances) < _MIN_RELANCES:
         corps, legacy = _extraire_relances_legacy_ou_brutes(corps)
-        relances = _dedoublonner_relances(relances + legacy, limite=_MAX_RELANCES)
+        relances = _dedoublonner_relances(relances + legacy, limite=_MAX_RELANCES, demande_utilisateur=demande)
     if len(relances) < _MIN_RELANCES:
         relances = _generer_relances_secours(
             llm=llm,
@@ -492,10 +908,10 @@ def _assurer_relance_formatee(
             branche=branche,
             existantes=relances,
         )
-    bloc_relances = "\n".join(f"[[{q}]]" for q in relances[:_MAX_RELANCES])
+    bloc_json = "```suggestions\n" + json.dumps({"suggestions": relances[:_MAX_RELANCES]}, ensure_ascii=False) + "\n```"
     if not corps:
-        return bloc_relances
-    return f"{corps}\n\n{bloc_relances}"
+        return bloc_json
+    return f"{corps}\n\n{bloc_json}"
 
 
 def _extraire_derniere_relance_assistant(messages: list) -> str:
@@ -603,7 +1019,7 @@ def _normaliser_texte_outil_mcp(resultat: Any) -> str:
 async def construire_graphe():
     """Charge les outils depuis le serveur MCP, crée les nœuds et compile le StateGraph avec checkpointer."""
     llm_routeur = get_llm(temperature=0.0, max_tokens=200, timeout=90)
-    llm = get_llm(temperature=0.2, max_tokens=1100, timeout=120)
+    llm = get_llm(temperature=0.2, max_tokens=1400, timeout=120)
     llm_viz = get_llm(temperature=0.0, max_tokens=1100, timeout=120)
 
     liste_outils = await CLIENT_MCP.get_tools()
@@ -707,18 +1123,34 @@ async def construire_graphe():
         return "analyse"
 
     # 3. Branche documentation : Agent RAG (create_agent + outil MCP `chercher_documentation`, recursion_limit=8)
-    #    Avec repli garanti via MCP si un petit modèle local omet d'appeler l'outil.
+    #    Avec injection de fiche de faits vérifiés (NASA/ESA) et repli garanti via MCP.
     async def noeud_documentation(etat: EtatAssistant) -> dict:
         entree = _construire_messages_agent(
             etat.get("messages", []),
             etat.get("resume_conversation", ""),
         )
         demande = _derniere_demande_utilisateur(etat.get("messages", []))
+        hors_corpus, fiche_verifiee = is_off_topic_for_exoplanet_corpus(demande)
+        if fiche_verifiee is None:
+            fiche_verifiee = detect_fact_sheet(demande)
+        bloc_fiche = format_fact_sheet_for_prompt(fiche_verifiee) if fiche_verifiee else ""
+
+        if bloc_fiche:
+            entree_agent = list(entree[:-1]) + [
+                HumanMessage(
+                    content=(
+                        f"{bloc_fiche}\n\n"
+                        f"QUESTION DE L'UTILISATEUR :\n{demande}"
+                    )
+                )
+            ]
+        else:
+            entree_agent = entree
 
         traces: list[dict] = []
         texte_final = ""
         try:
-            res = await agent_doc.ainvoke({"messages": entree}, config={"recursion_limit": 8})
+            res = await agent_doc.ainvoke({"messages": entree_agent}, config={"recursion_limit": 8})
             msgs_res = res.get("messages", [])
             traces = _extraire_trace_outils(msgs_res)
             texte_final = _nettoyer_reponse(msgs_res[-1].content) if msgs_res else ""
@@ -727,7 +1159,7 @@ async def construire_graphe():
             texte_final = ""
 
         # Garantie RAG : si le modèle n'a pas appelé `chercher_documentation` (ex. modèle local 1.5B),
-        # on force l'appel MCP puis on synthétise exclusivement à partir des passages récupérés.
+        # on force l'appel MCP puis on synthétise à partir des passages pertinents et/ou de la fiche vérifiée.
         if not traces and "chercher_documentation" in outils:
             relance_prec = _extraire_derniere_relance_assistant(etat.get("messages", []))
             requete_rag = (
@@ -752,17 +1184,34 @@ async def construire_graphe():
             prompt_doc = (
                 f"{SYSTEM_PROMPT_DOC}\n\n"
                 + (f"Contexte récent de la conversation :\n{contexte_recent}\n\n" if contexte_recent else "")
-                + f"PASSAGES EXTRAITS DU CORPUS VIA MCP (`chercher_documentation`) :\n{passages_txt}\n\n"
+                + (f"{bloc_fiche}\n\n" if bloc_fiche else "")
+                + (
+                    ""
+                    if hors_corpus and bloc_fiche
+                    else f"PASSAGES EXTRAITS DU CORPUS VIA MCP (`chercher_documentation`) :\n{passages_txt}\n\n"
+                )
                 + f"QUESTION DE L'UTILISATEUR :\n{demande}\n\n"
-                + "Rédige une réponse claire, amicale, structurée et rigoureuse en citant chaque source du corpus "
-                + "au format `(source : <fichier>, page <numéro>)`, puis termine obligatoirement par 2 ou 3 "
-                + "questions de relance pertinentes aux amorces variées au format `[[...]]` (une par ligne)."
+                + "Rédige une réponse claire, exacte, structurée et visuelle (schémas ```mermaid``` et/ou graphiques JSON ```chart``` "
+                + "pertinents intégrés au bon endroit dans le texte, max 3 visuels, chacun introduit par une phrase et suivi d'une légende), "
+                + "en citant tes sources, puis termine obligatoirement par 2 ou 3 questions de relance au format `[[...]]` (une par ligne)."
             )
             rep = llm.invoke(prompt_doc)
             texte_final = _nettoyer_reponse(rep.content)
 
-        texte_final = _assurer_relance_formatee(
+        if hors_corpus and fiche_verifiee is not None and texte_final:
+            texte_final = verify_and_enrich_fact_sheet_response(texte_final, fiche_verifiee)
+
+        texte_final = _assurer_structure_4_sections(
             texte_final or "Aucune réponse documentaire produite.",
+            demande=demande,
+            branche="documentation",
+            llm=llm,
+            traces=traces,
+            fiche_verifiee=fiche_verifiee,
+        )
+
+        texte_final = _assurer_relance_formatee(
+            texte_final,
             demande=demande,
             branche="documentation",
             llm=llm,
@@ -782,7 +1231,15 @@ async def construire_graphe():
         demande = _derniere_demande_utilisateur(etat.get("messages", []))
         res = await agent_analyse.ainvoke({"messages": entree}, config={"recursion_limit": 10})
         msgs_res = res.get("messages", [])
+        traces_analyse = _extraire_trace_outils(msgs_res)
         texte_final = _nettoyer_reponse(msgs_res[-1].content) if msgs_res else "Aucune réponse produite."
+        texte_final = _assurer_structure_4_sections(
+            texte_final,
+            demande=demande,
+            branche="analyse",
+            llm=llm,
+            traces=traces_analyse,
+        )
         texte_final = _assurer_relance_formatee(
             texte_final,
             demande=demande,
@@ -791,7 +1248,7 @@ async def construire_graphe():
         )
         return {
             "messages": [AIMessage(content=texte_final)],
-            "trace_outils": _extraire_trace_outils(msgs_res),
+            "trace_outils": traces_analyse,
         }
 
     # 5. Branche visualisation : résumé via MCP + pipeline autonome (JSON CoT -> code -> exec isolé -> réparation)

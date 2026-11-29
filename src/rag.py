@@ -34,6 +34,16 @@ TAILLE, RECOUVREMENT = 900, 180
 COLLECTION_NOM = "corpus_astronomie"
 MODELE_EMBEDDING = "ONNXMiniLM_L6_V2 (all-MiniLM-L6-v2 via ONNX Runtime)"
 CHROMA_DIR = RACINE / "chroma_db"
+SEUIL_SIMILARITE_MIN = 0.28
+
+_BRUIT_EXOPLANETES_RE = re.compile(
+    r"\b(exoplan[eè]t\w*|pscomppars|pulsar\w*|transit\w*|kepler|tess|radial\s+velocit\w*|vitesses?\s+radiales?|exofop)\b",
+    re.IGNORECASE,
+)
+_SUJETS_HORS_CORPUS_GENERAUX_RE = re.compile(
+    r"\b(trou\s+noir|black\s+hole|galaxie\w*|androm[eè]de|pluton|pluto|com[eè]te\w*|ast[eé]ro[iï]de\w*|voie\s+lact[eé]e|big\s+bang)\b",
+    re.IGNORECASE,
+)
 
 _EF_CACHE = None
 
@@ -261,9 +271,60 @@ def _score_lexical(requete: str, texte: str) -> float:
     return (hits / poids_total) if poids_total > 0 else 0.0
 
 
-def chercher(requete: str, k: int = 4) -> list[dict]:
-    """Recherche hybride (similarité cosinus ONNX + bonus lexical / rappel exact sur noms de colonnes).
-    Renvoie les k passages les plus proches : [{"texte", "source", "page", "score"}]."""
+def _filtrer_passages_hors_sujet(
+    requete: str,
+    passages: list[dict],
+    seuil_min: float = SEUIL_SIMILARITE_MIN,
+) -> list[dict]:
+    """Filtre les passages RAG hors sujet via un seuil de similarité et une vérification du sujet.
+
+    Empêche d'injecter des extraits sur les exoplanètes, les pulsars ou la méthode des transits
+    lorsque la question porte sur une planète du Système solaire (ex. Mars, Lune, Saturne) ou
+    un autre sujet absent du corpus local `pscomppars`.
+    """
+    from facts_store import is_off_topic_for_exoplanet_corpus, query_targets_exoplanet_corpus  # noqa: PLC0415
+
+    if not passages:
+        return []
+
+    est_hors_corpus_solaire, fiche = is_off_topic_for_exoplanet_corpus(requete)
+    cible_exo = query_targets_exoplanet_corpus(requete)
+    m_general = _SUJETS_HORS_CORPUS_GENERAUX_RE.search(requete or "")
+
+    filtres: list[dict] = []
+    for passage in passages:
+        score = float(passage.get("score", 0.0))
+        if score < seuil_min:
+            continue
+        texte = str(passage.get("texte") or "")
+        texte_low = texte.lower()
+
+        if est_hors_corpus_solaire and fiche is not None:
+            mots_sujet = fiche.get("chunk_keywords") or ()
+            mentionne_sujet = any(
+                re.search(rf"\b{re.escape(kw)}\b", texte_low)
+                for kw in mots_sujet
+            )
+            # Rejeter tout extrait qui ne traite pas du sujet demandé ou qui est dominé par les exoplanètes/pulsars/transits
+            if not mentionne_sujet or _BRUIT_EXOPLANETES_RE.search(texte):
+                continue
+            if score < max(seuil_min, 0.45):
+                continue
+
+        elif m_general and not cible_exo:
+            terme = m_general.group(0).lower()
+            if terme not in texte_low and score < 0.48:
+                continue
+
+        filtres.append(passage)
+
+    return filtres
+
+
+def chercher(requete: str, k: int = 4, seuil_min: float = SEUIL_SIMILARITE_MIN) -> list[dict]:
+    """Recherche hybride (similarité cosinus ONNX + bonus lexical / rappel exact sur noms de colonnes)
+    avec filtrage anti-hors-sujet (seuil de similarité + vérification du sujet).
+    Renvoie les k passages pertinents : [{"texte", "source", "page", "score"}]."""
     k = max(1, min(int(k), 10))
     if not requete or not requete.strip():
         return []
@@ -327,7 +388,8 @@ def chercher(requete: str, k: int = 4) -> list[dict]:
                     }
 
     classes = sorted(candidats.values(), key=lambda x: x["score"], reverse=True)
-    return classes[:k]
+    pertinents = _filtrer_passages_hors_sujet(requete, classes, seuil_min=seuil_min)
+    return pertinents[:k]
 
 
 if __name__ == "__main__":

@@ -193,39 +193,48 @@ def test_ui_conformite_et_capture():
 def test_assistant_conversationnel_et_relance():
     from langchain_core.messages import AIMessage, HumanMessage
 
-    # 1. Les prompts système exigent 2 ou 3 questions de relance au format [[...]] aux amorces variées
+    # 1. Les prompts système exigent 3 questions directes JSON ```suggestions``` sans préfixe « Tu aimerais… »
     for prompt in (graph.SYSTEM_PROMPT_DOC, graph.SYSTEM_PROMPT_ANALYSE):
-        assert "[[Tu aimerais savoir" in prompt
-        assert "[[Tu voudrais que je t'explique" in prompt
-        assert "2 ou 3" in prompt
+        assert "```suggestions" in prompt
+        assert '"suggestions"' in prompt
+        assert "70 caractères" in prompt
+        assert "Tu aimerais savoir" in prompt  # cité comme préfixe interdit
 
-    # 2. Extraction propre des 2-3 relances [[...]] et séparation du corps
+    # 2. Extraction propre de 3 questions directes JSON et séparation du corps
     ex_valid = (
         "La Lune ne change pas vraiment de forme : ce sont les phases lunaires.\n\n"
-        "[[Tu aimerais savoir pourquoi la Lune s'éloigne de la Terre ?]]\n"
-        "[[Tu voudrais que je t'explique comment se forment les éclipses ?]]"
+        "```suggestions\n"
+        '{"suggestions": ["Pourquoi la Lune s\'éloigne-t-elle de la Terre ?", '
+        '"Comment se forment les éclipses lunaires ?", '
+        '"Quelle est l\'influence de la Lune sur les marées ?"]}\n'
+        "```"
     )
     res_valid = graph._assurer_relance_formatee(ex_valid, demande="Pourquoi la Lune change-t-elle de forme ?")
     corps, relances = graph.extraire_relances(res_valid)
-    assert "phases lunaires" in corps and "[[" not in corps and "]]" not in corps
+    assert "phases lunaires" in corps and "```suggestions" not in corps and '"suggestions"' not in corps
     assert relances == [
-        "Tu aimerais savoir pourquoi la Lune s'éloigne de la Terre ?",
-        "Tu voudrais que je t'explique comment se forment les éclipses ?",
+        "Pourquoi la Lune s'éloigne-t-elle de la Terre ?",
+        "Comment se forment les éclipses lunaires ?",
+        "Quelle est l'influence de la Lune sur les marées ?",
     ]
 
-    # 3. Maximum 3 relances conservées et déduplication
-    ex_many = (
-        "Réponse détaillée.\n\n"
-        "[[Tu aimerais savoir comment fonctionne la méthode des transits ?]]\n"
-        "[[Tu voudrais que je t'explique le fossé des rayons de Fulton ?]]\n"
-        "[[Tu serais curieux de savoir quelles planètes sont en zone habitable ?]]\n"
-        "[[Tu veux découvrir la planète la plus proche de la Terre ?]]"
+    # 3. Rejet strict des préfixes « Tu aimerais… », « Tu voudrais… », « Tu serais curieux… » et > 70 car.
+    ex_bad_prefix = (
+        "Neptune est la 8e planète du Système solaire.\n\n"
+        "```suggestions\n"
+        '{"suggestions": ["Tu aimerais savoir comment Neptune est la 8e planète ?", '
+        '"Tu voudrais que je t\'explique ses vents ?", '
+        '"Tu serais curieux de savoir combien elle a de lunes ?"]}\n'
+        "```"
     )
-    res_many = graph._assurer_relance_formatee(ex_many, demande="Parle-moi des exoplanètes")
-    _, relances_many = graph.extraire_relances(res_many)
-    assert len(relances_many) == 3
+    res_bad = graph._assurer_relance_formatee(ex_bad_prefix, demande="Parle-moi de Neptune", llm=None)
+    _, relances_bad = graph.extraire_relances(res_bad)
+    assert len(relances_bad) == 3
+    for q_sug in relances_bad:
+        assert len(q_sug) <= 70, f"Suggestion trop longue ({len(q_sug)}) : {q_sug}"
+        assert not q_sug.lower().startswith("tu "), f"Préfixe 'Tu' non filtré : {q_sug}"
 
-    # 4. Repli garanti vers 2-3 relances variées si le modèle oublie ou met une relance générique
+    # 4. Maximum 3 suggestions conservées, déduplication et rejet des génériques
     res_missing = graph._assurer_relance_formatee(
         "La table pscomppars regroupe une ligne par exoplanète confirmée.",
         demande="C'est quoi pscomppars ?",
@@ -233,8 +242,8 @@ def test_assistant_conversationnel_et_relance():
         llm=None,
     )
     _, relances_missing = graph.extraire_relances(res_missing)
-    assert 2 <= len(relances_missing) <= 3
-    assert all("autre chose" not in q.lower() for q in relances_missing)
+    assert len(relances_missing) == 3
+    assert all("autre chose" not in q.lower() and len(q) <= 70 for q in relances_missing)
 
     res_generic = graph._assurer_relance_formatee(
         "La table pscomppars regroupe une ligne par exoplanète confirmée.\n\n[[Autre chose ?]]",
@@ -243,35 +252,37 @@ def test_assistant_conversationnel_et_relance():
         llm=None,
     )
     _, relances_generic = graph.extraire_relances(res_generic)
-    assert 2 <= len(relances_generic) <= 3
-    assert all("autre chose" not in q.lower() for q in relances_generic)
+    assert len(relances_generic) == 3
+    assert all("autre chose" not in q.lower() and not q.lower().startswith("tu ") for q in relances_generic)
 
-    # 5. Compatibilité avec un ancien format <u><strong>...</strong></u> : converti en [[...]] + complété
+    # 5. Compatibilité legacy : ancien format <u><strong>...</strong></u> filtré et remplacé par 3 questions directes JSON
     ex_legacy = (
         "Le transit est la méthode majoritaire.\n\n"
-        "<u><strong>Tu voudrais que je t'explique pourquoi les transits favorisent les orbites courtes ?</strong></u>"
+        "<u><strong>Pourquoi les transits favorisent-ils les orbites courtes ?</strong></u>"
     )
     res_legacy = graph._assurer_relance_formatee(ex_legacy, demande="Quelle méthode domine ?", llm=None)
     corps_leg, relances_leg = graph.extraire_relances(res_legacy)
     assert "<u>" not in corps_leg
-    assert 2 <= len(relances_leg) <= 3
-    assert relances_leg[0] == "Tu voudrais que je t'explique pourquoi les transits favorisent les orbites courtes ?"
+    assert len(relances_leg) == 3
+    assert relances_leg[0] == "Pourquoi les transits favorisent-ils les orbites courtes ?"
 
-    # 6. Le contexte récent conserve les questions de relance même pour un long message IA
+    # 6. Le contexte récent conserve les questions suggérées même pour un long message IA
     long_ai = (
         "Explication détaillée. " * 40
-        + "\n\n[[Tu aimerais savoir pourquoi la Lune s'éloigne de la Terre ?]]\n"
-        + "[[Tu voudrais que je t'explique comment se forment les éclipses ?]]"
+        + "\n\n```suggestions\n"
+        + '{"suggestions": ["Pourquoi la Lune s\'éloigne-t-elle de la Terre ?", '
+        + '"Comment se forment les éclipses lunaires ?", '
+        + '"Quelle est l\'influence de la Lune sur les marées ?"]}\n```'
     )
     ctx = graph._formater_contexte_recent([AIMessage(content=long_ai), HumanMessage(content="Oui !")], "")
-    assert "comment se forment les éclipses ?" in ctx
+    assert "comment se forment les éclipses lunaires ?" in ctx.lower()
 
-    # 7. UI : séparation corps/boutons, échappement Markdown des libellés, sécurité HTML et CSS responsive
+    # 7. UI : séparation corps/boutons, échappement Markdown des libellés, sécurité HTML et nouveau CSS discret
     ui_body, ui_followups = ui_assistant._split_assistant_content({"content": res_valid})
-    assert "phases lunaires" in ui_body and "[[" not in ui_body
-    assert len(ui_followups) == 2
-    assert ui_assistant._escape_button_markdown("Tu aimerais savoir comment évolue pl_rade ?") == (
-        "Tu aimerais savoir comment évolue pl\\_rade ?"
+    assert "phases lunaires" in ui_body and "```suggestions" not in ui_body and "[[" not in ui_body
+    assert len(ui_followups) == 3
+    assert ui_assistant._escape_button_markdown("Comment évolue le paramètre pl_rade ?") == (
+        "Comment évolue le paramètre pl\\_rade ?"
     )
     sample_ui = (
         "Voici `pl_rade < 2` et `<script>` dans le code, hors code <script>alert(1)</script> "
@@ -282,12 +293,18 @@ def test_assistant_conversationnel_et_relance():
     assert "`pl_rade < 2`" in safe_ui and "`<script>`" in safe_ui and "valeur < 2 R⊕" in safe_ui
     src_theme = inspect.getsource(theme)
     assert "assistant-followups-marker" in src_theme
-    assert "text-decoration: underline" in src_theme
+    assert "text-decoration: none !important;" in src_theme
+    assert "font-weight: 500 !important;" in src_theme
+    assert "translateX(4px)" in src_theme
+    assert "animation-delay: 60ms;" in src_theme
+    assert "animation-delay: 120ms;" in src_theme
+    assert 'grp.setAttribute("role", "group")' in src_theme
+    assert 'grp.setAttribute("aria-label", "Questions suggérées")' in src_theme
     assert "@media (max-width: 640px)" in src_theme
 
-    # 8. Nettoyage vocal TTS : aucune balise [[...]] ou HTML lue à voix haute
+    # 8. Nettoyage vocal TTS : aucun bloc suggestions JSON, [[...]] ou HTML lu à voix haute
     spoken = ui_assistant._clean_text_for_speech(res_valid, "fr")
-    assert "[[" not in spoken and "]]" not in spoken and "<u>" not in spoken
+    assert "suggestions" not in spoken.lower() and "[[" not in spoken and "]]" not in spoken and "<u>" not in spoken
     assert "phases lunaires" in spoken
 
     # 9. Boucle asyncio persistante : évite `Event loop is closed` sur les tours successifs
@@ -699,6 +716,459 @@ def test_archives_nasa():
     print("[OK] Section Archives NASA (stockage, formats, 10 Mo, doublons, API NASA, tags, édition/suppression, i18n) vérifiée")
 
 
+def test_visuels_et_fiabilite_mars():
+    import facts_store
+    import ui_visuals
+
+    # 1. Fiche de faits vérifiés Mars : tous les chiffres exacts (NASA NSSDC)
+    sheet = facts_store.detect_fact_sheet("Parle-moi de la planète Mars")
+    assert sheet is not None and sheet["id"] == "mars"
+    prompt_facts = facts_store.format_fact_sheet_for_prompt(sheet)
+    for expected in ("4ᵉ planète", "1,524 UA", "687 jours", "24 h 37 min", "0,107 M⊕", "3,71 m/s²", "0,093", "Phobos", "Déimos", "95 %", "CO₂"):
+        assert expected in prompt_facts, f"Fait Mars manquant : {expected}"
+
+    # 2. Filtre anti-hors-sujet RAG : bloque les extraits exoplanètes/pulsars/transits sur Mars
+    fake_chunks = [
+        {"source": "01_dictionnaire_nasa_exoplanets.txt", "page": 2, "score": 0.42, "texte": "Méthode Transit et planètes de pulsar dans pscomppars."},
+        {"source": "02_akeson_2013_nasa_exoplanet_archive.pdf", "page": 3, "score": 0.35, "texte": "Exoplanet archive radial velocity and Kepler transits."},
+    ]
+    assert rag._filtrer_passages_hors_sujet("Parle-moi de la planète Mars", fake_chunks) == []
+    assert len(rag._filtrer_passages_hors_sujet("Comment fonctionne la méthode des transits ?", fake_chunks)) == 2
+
+    # 3. System prompt : règles de fiabilité et formats visuels ```mermaid / ```chart
+    assert "Ne donne que des faits dont tu es certain" in graph.SYSTEM_PROMPT_DOC
+    assert "```mermaid" in graph.SYSTEM_PROMPT_DOC and "```chart" in graph.SYSTEM_PROMPT_DOC
+    assert "Maximum 3 visuels" in graph.SYSTEM_PROMPT_DOC
+
+    # 4. Parser inline, streaming placeholder, fallback JSON cassé, plafond 3 visuels, sécurité strict + DOMPurify
+    md = (
+        "Intro Mars.\n\n"
+        "```mermaid\nflowchart LR\nS[Soleil] --> M[Mars]\n```\n\n"
+        "```chart\n{\"type\":\"bar\",\"title\":\"Gravité\",\"labels\":[\"Mars\",\"Terre\"],\"datasets\":[{\"label\":\"m/s²\",\"data\":[3.71,9.81]}],\"unit\":\"m/s²\"}\n```\n\n"
+        "```chart\n{json casse\n```\n\n"
+        "```mermaid\nflowchart LR\nX --> Y\n```"
+    )
+    segs = ui_visuals.split_visual_segments(md)
+    assert [s["kind"] for s in segs] == ["markdown", "mermaid", "chart", "chart", "markdown"]
+    assert segs[2]["spec"]["datasets"][0]["data"] == [3.71, 9.81]
+    assert segs[3]["spec"] is None and segs[3]["error"]
+
+    streaming_segs = ui_visuals.split_visual_segments("Texte.\n\n```mermaid\nflowchart LR\nA -->")
+    assert [s["kind"] for s in streaming_segs] == ["markdown", "pending"]
+    assert "Création du schéma" in ui_visuals.render_pending_visual_placeholder_html("mermaid", "fr")
+
+    mmd_html = ui_visuals.build_mermaid_component_html("flowchart LR\nA-->B", theme="dark", aria_label="Mars", uid="u1", lang="fr")
+    assert 'securityLevel: "strict"' in mmd_html and "DOMPurify" in mmd_html and "innerHTML" not in mmd_html
+    chart_html = ui_visuals.build_chart_component_html(segs[2]["spec"], segs[2]["source"], theme="light", aria_label="Gravité", uid="u2", lang="fr")
+    assert "chart.js" in chart_html.lower() and "Agrandir" in chart_html and "PNG" in chart_html and "innerHTML" not in chart_html
+    assert "flowchart" not in ui_assistant._clean_text_for_speech(md, "fr")
+
+    # 5. Garde-fou factuel + enrichissement visuel sur une réponse Mars produite par un petit modèle local
+    raw_mars = (
+        "Mars est la 3e planète du système solaire, située à 227 millions de kilomètres de la Terre "
+        "avec une période de 1,88 jours.\n\n"
+        "La distance moyenne entre Mars et la Terre est de 1,524 UA. La gravité vaut 3,71 m/s².\n\n"
+        "Mars possède deux lunes, Phobos et Déimos.\n\n"
+        "[[Tu aimerais savoir pourquoi la Lune s'éloigne de la Terre ?]]"
+    )
+    enriched = facts_store.verify_and_enrich_fact_sheet_response(raw_mars, sheet)
+    assert "3e planète" not in enriched and "1,88 jours" not in enriched
+    assert "kilomètres de la Terre" not in enriched and "entre Mars et la Terre est de 1,524" not in enriched
+    assert "lune s'éloigne" not in enriched.lower()
+    for fact_check in ("4ᵉ planète", "1,524", "687 jours", "24 h 37 min", "0,107 M⊕", "3,71 m/s²", "0,093", "Phobos", "Déimos", "95 % CO₂", "<!-- AI_IMAGE_SLOT -->", "<!-- AI_SCHEMA_START -->", "<!-- AI_SOURCES_START -->", "[1]"):
+        assert fact_check in enriched, f"Chiffre/élément Mars absent après vérification : {fact_check}"
+    e_segs = ui_visuals.split_visual_segments(enriched)
+    e_kinds = [s["kind"] for s in e_segs]
+    assert e_kinds.count("mermaid") == 2 and e_kinds.count("chart") == 1
+    chart_seg = [s for s in e_segs if s["kind"] == "chart"][0]
+    assert chart_seg["spec"] is not None and "NASA" in chart_seg["spec"]["source"]
+    ok_mars, errs_mars = graph.verifier_structure_reponse(enriched)
+    assert ok_mars, f"Structure 4 sections Mars invalide : {errs_mars}"
+    print("[OK] Visuels inline (Mermaid strict, Chart.js, streaming, repli, zoom/PNG/SVG) & fiabilité Mars/RAG vérifiés")
+
+
+def test_eclipse_propre_medias_et_sources():
+    import facts_store
+    import ui_visuals
+    import web_media
+
+    q = "C'est quoi une éclipse ?"
+    sheet = facts_store.detect_fact_sheet(q)
+    assert sheet is not None and sheet["id"] == "eclipse"
+
+    # 1. Filtre RAG + filtre sources : aucune source exoplanètes sur les éclipses
+    fake_exo = [
+        {"source": "01_dictionnaire_nasa_exoplanets.txt", "page": 2, "score": 0.45, "texte": "Méthode Transit dans pscomppars."},
+    ]
+    assert rag._filtrer_passages_hors_sujet(q, fake_exo) == []
+    assert not web_media.source_is_relevant_to_question(q, "NASA Exoplanet Archive (table pscomppars)", "https://exoplanetarchive.ipac.caltech.edu/")
+    assert web_media.source_is_relevant_to_question(q, "NASA Science — Eclipses", "https://science.nasa.gov/eclipses/")
+
+    # 2. Nettoyage complet d'une mauvaise sortie modèle (excuses, Question/Réponse, 2 · Image, répétition)
+    bad_llm_out = (
+        "Je suis désolé pour la confusion précédente. Voici la réponse corrigée en respectant l'ordre exact :\n"
+        "Question : C'est quoi une éclipse ?\n"
+        "Réponse : Une éclipse est une éclipse de lune, une éclipse de la lune et une éclipse de la lune.\n\n"
+        "2 · Image\nAucune illustration fiable trouvée\n\n"
+        "3 · Schéma\nReprésentation synthétique n°1"
+    )
+    ok_bad, _ = graph.verifier_structure_reponse(bad_llm_out)
+    assert not ok_bad
+
+    fixed = facts_store.verify_and_enrich_fact_sheet_response(bad_llm_out, sheet)
+    fixed = graph._assurer_structure_4_sections(fixed, demande=q, branche="documentation", llm=None, traces=[], fiche_verifiee=sheet)
+    ok_clean, errs_clean = graph.verifier_structure_reponse(fixed)
+    assert ok_clean, f"Réponse éclipse invalide : {errs_clean}"
+
+    # Vérifier absence totale des 6 bugs signalés
+    low = fixed.lower()
+    assert "je suis désolé" not in low and "réponse corrigée" not in low
+    assert "question :" not in low and "réponse :" not in low
+    assert "2 · image" not in low and "3 · schéma" not in low
+    assert "représentation synthétique" not in low
+    assert "exoplanet archive" not in low and "pscomppars" not in low
+    assert not facts_store.has_pathological_repetition(fixed)
+
+    # Vérifier contenu factuel de référence sur les éclipses
+    for required in ("nouvelle lune", "pleine lune", "totale", "partielle", "annulaire", "pénombre", "ombre"):
+        assert required in low, f"Notion éclipse manquante : {required}"
+
+    # Vérifier parsing 4 blocs + sources strictement sur les éclipses
+    parsed = ui_visuals.parse_4_sections(fixed)
+    assert parsed["structured"] and parsed["text"] and parsed["has_image_slot"] and parsed["schema"]
+    assert len(parsed["sources"]) >= 2
+    assert all("eclipse" in (s["label"] + s["url"]).lower() or "éclipse" in s["label"].lower() for s in parsed["sources"])
+
+    # Vérifier repli génération image IA & schéma SVG étiqueté (jamais vide)
+    gen_img = web_media._generate_ai_fallback_image("eclipse", q)
+    assert gen_img["generated"] is True and gen_img["bytes"][:8] == b"\x89PNG\r\n\x1a\n"
+    svg_diag = web_media.build_eclipse_svg_diagram()
+    assert "Soleil" in svg_diag and "Lune" in svg_diag and "Terre" in svg_diag and "Ombre" in svg_diag and "Pénombre" in svg_diag
+
+    # 3. Description sous chaque schéma : contrôle qualité (20-70 mots, >= 2 éléments, non générique, pas de répétition)
+    ok_gen, errs_gen = ui_visuals.validate_schema_description(
+        "Représentation synthétique n°1 qui résume le sujet de la question.",
+        svg_diag,
+        legend="Alignement Soleil–Lune–Terre",
+    )
+    assert not ok_gen and any("générique" in e.lower() or "courte" in e.lower() for e in errs_gen)
+
+    # Description qui répète la légende doit être rejetée
+    dup_leg = "Alignement du Soleil, de la Lune et de la Terre avec ombre et pénombre lors d'une éclipse solaire et lunaire."
+    ok_dup, _ = ui_visuals.validate_schema_description(dup_leg, svg_diag, legend=dup_leg)
+    assert not ok_dup
+
+    # Description ancrée sur le schéma d'éclipse passe tous les critères QC
+    ecl_desc = ui_visuals.build_grounded_schema_description(svg_diag, schema_kind="svg", legend="Alignement Soleil–Lune–Terre", lang="fr")
+    ok_ecl, errs_ecl = ui_visuals.validate_schema_description(ecl_desc, svg_diag, legend="Alignement Soleil–Lune–Terre")
+    assert ok_ecl, f"Description éclipse invalide : {errs_ecl}"
+    assert "Soleil" in ecl_desc and "Lune" in ecl_desc and "Terre" in ecl_desc and "ombre" in ecl_desc.lower() and "pénombre" in ecl_desc.lower()
+
+    # Format structuré ```schema``` + contrôle qualité automatique dans graph.controler_descriptions_schemas
+    bad_schema_md = (
+        "```schema\n"
+        '{"schema":"flowchart LR\\nS((Soleil)) --> L[Lune] --> T[Terre]","legende":"Alignement lors d\'une éclipse solaire","description":"Représentation synthétique n°1.","source":"généré par l\'IA"}\n'
+        "```"
+    )
+    fixed_schema_md = graph.controler_descriptions_schemas(bad_schema_md, llm=None, lang="fr")
+    s_segs = ui_visuals.split_visual_segments(fixed_schema_md)
+    assert len(s_segs) == 1 and s_segs[0]["kind"] == "schema" and s_segs[0]["schema_obj"] is not None
+    fixed_desc = s_segs[0]["schema_obj"]["description"]
+    ok_fixed_d, errs_fixed_d = ui_visuals.validate_schema_description(
+        fixed_desc,
+        s_segs[0]["schema_obj"]["schema"],
+        legend=s_segs[0]["schema_obj"]["legende"],
+    )
+    assert ok_fixed_d, f"Description régénérée invalide : {errs_fixed_d}"
+
+    # Ordre d'affichage front : légende -> description -> source / badge IA + accessibilité + zéro innerHTML
+    svg_card = ui_visuals.render_ai_svg_diagram_card_html(svg_diag, "Alignement Soleil–Lune–Terre", description=ecl_desc, uid="ecl1")
+    pos_leg = svg_card.find("ai-schema-legend")
+    pos_desc = svg_card.find("ai-schema-desc")
+    pos_src = svg_card.find("ai-schema-source-row")
+    assert 0 < pos_leg < pos_desc < pos_src
+    assert 'aria-describedby="desc-ecl1"' in svg_card and "ℹ Description" in svg_card and "Schéma généré par l&#x27;IA" in svg_card
+
+    mmd_card = ui_visuals.build_mermaid_component_html(
+        'flowchart LR\nS(("Soleil")) --> L["Lune"] --> T["Terre"]',
+        theme="dark",
+        aria_label="Éclipse",
+        uid="m_ecl",
+        legend="Alignement lors d'une éclipse solaire",
+        description=ecl_desc,
+    )
+    assert 'aria-describedby="desc-m_ecl"' in mmd_card and "renderVisualFooter" in mmd_card and "innerHTML" not in mmd_card
+    print("[OK] Test « C'est quoi une éclipse ? » (format propre, descriptions QC, image/schéma sourcés ou IA, sources pertinentes) vérifié")
+
+
+def test_structure_4_sections_et_attente_design():
+    import re
+    import ui_visuals
+
+    # 1. Vérification automatique de la structure obligatoire TEXTE -> IMAGE -> SCHÉMA -> SOURCES
+    invalid_no_sources = (
+        "Explication claire sur le sujet [1].\n\n### Image\n<!-- AI_IMAGE_SLOT -->\n\n"
+        "### Schéma\n```mermaid\nflowchart LR\nA --> B\n```"
+    )
+    ok_bad, errs_bad = graph.verifier_structure_reponse(invalid_no_sources)
+    assert not ok_bad and any("SOURCES" in e for e in errs_bad)
+
+    # Régénération / normalisation déterministe garantit les 4 sections dans l'ordre exact
+    fixed = graph._assurer_structure_4_sections(
+        "Le fossé des rayons sépare les super-Terres des sous-Neptunes.",
+        demande="Explique le fossé des rayons des exoplanètes",
+        branche="documentation",
+        llm=None,
+        traces=[],
+    )
+    ok_fixed, errs_fixed = graph.verifier_structure_reponse(fixed)
+    assert ok_fixed, f"Normalisation 4 sections échouée : {errs_fixed}"
+    parsed = ui_visuals.parse_4_sections(fixed)
+    assert parsed["structured"] and parsed["text"] and parsed["has_image_slot"] and parsed["sources"]
+
+    # Rendu HTML des sources numérotées + carte sans image fiable
+    src_html = ui_visuals.render_numbered_sources_html(parsed["sources"], lang="fr")
+    assert 'target="_blank"' in src_html and 'rel="noopener noreferrer"' in src_html and "[1]" in src_html
+    no_img_html = ui_visuals.render_no_image_card_html("fr")
+    assert "Aucune illustration fiable trouvée" in no_img_html
+
+    # 2. Design de la carte d'attente : titre (routage -> MCP -> synthèse) avec pastilles, points animés,
+    #    pastille Étape n/3, label gras, détail gris, termes techniques en <code>, séparateurs · et →, zéro innerHTML
+    w1 = theme.render_waiting_animation_html(
+        "Analyse en cours (routage → MCP → synthèse)...",
+        "Étape 1/3 : Mémoire vérifiée · Routage structuré (Pydantic)...",
+    )
+    assert "\n" not in w1
+    assert 'role="status"' in w1 and 'aria-live="polite"' in w1
+    assert "ai-wait-pipeline" in w1 and "ai-wait-ellipsis" in w1
+    assert '<span class="ai-wait-step-pill">Étape 1/3</span>' in w1
+    assert '<strong class="ai-wait-label">Mémoire vérifiée</strong>' in w1
+    assert '<span class="ai-wait-sep" aria-hidden="true">·</span>' in w1
+    assert '<code class="ai-wait-tag">Pydantic</code>' in w1
+    assert '<span class="ai-wait-pill is-active">routage</span>' in w1
+
+    w2 = theme.render_waiting_animation_html(
+        "Analyse en cours (routage → MCP → synthèse)...",
+        "Étape 2/3 : Branche documentation → outil MCP chercher_documentation (RAG ChromaDB)...",
+    )
+    assert "\n" not in w2
+    assert '<span class="ai-wait-pill is-done">✓ routage</span>' in w2
+    assert '<span class="ai-wait-pill is-active">MCP</span>' in w2
+    assert '<span class="ai-wait-pill is-upcoming">synthèse</span>' in w2
+    assert '<span class="ai-wait-step-pill">Étape 2/3</span>' in w2
+    assert '<strong class="ai-wait-label">Branche documentation</strong>' in w2
+    assert '<span class="ai-wait-sep" aria-hidden="true">→</span>' in w2
+    assert '<code class="ai-wait-tag">MCP</code>' in w2
+    assert '<code class="ai-wait-tag">chercher_documentation</code>' in w2
+    assert '<code class="ai-wait-tag">RAG ChromaDB</code>' in w2
+
+    js = theme.build_ai_wait_script()
+    assert "innerHTML" not in js and "createElement" in js and "textContent" in js
+    assert "appendDetailWithTechCodes" in js and "ai-wait-step-pill" in js and "ai-wait-pipeline" in js
+    m_js = re.search(r"<script>(.*)</script>", js, re.S)
+    assert m_js is not None
+    print("[OK] Structure obligatoire 4 sections (Texte -> Image -> Schéma -> Sources) & design carte d'attente vérifiés")
+
+
+def test_neptune_schema_garanti_et_suggestions():
+    import facts_store
+    import ui_visuals
+
+    # 1. Question test « Parle-moi de Neptune » : fiche vérifiée, schéma JAMAIS vide, description QC, NASA Fact Sheet, 3 suggestions directes
+    q_nep = "Parle-moi de Neptune"
+    sheet_nep = facts_store.detect_fact_sheet(q_nep)
+    assert sheet_nep is not None and sheet_nep["id"] == "neptune"
+
+    raw_nep = (
+        "Neptune est la 8e planète du Système solaire, une géante de glaces située à 30 UA du Soleil.\n\n"
+        "<!-- AI_SCHEMA_START -->\n\n"
+        "[[Tu aimerais savoir comment Neptune est la 8e planète ?]]"
+    )
+    fixed_nep = facts_store.verify_and_enrich_fact_sheet_response(raw_nep, sheet_nep)
+    fixed_nep = graph._assurer_structure_4_sections(
+        fixed_nep, demande=q_nep, branche="documentation", llm=None, traces=[], fiche_verifiee=sheet_nep
+    )
+    fixed_nep = graph._assurer_relance_formatee(fixed_nep, demande=q_nep, branche="documentation", llm=None)
+
+    ok_nep, errs_nep = graph.verifier_structure_reponse(fixed_nep)
+    assert ok_nep, f"Réponse Neptune invalide : {errs_nep}"
+
+    body_nep, sugs_nep = ui_assistant._split_assistant_content({"content": fixed_nep})
+    assert len(sugs_nep) == 3
+    for sq in sugs_nep:
+        assert len(sq) <= 70, f"Suggestion Neptune trop longue : {sq}"
+        assert not sq.lower().startswith("tu "), f"Préfixe 'Tu' interdit : {sq}"
+        assert sq.endswith("?")
+
+    parsed_nep = ui_visuals.parse_4_sections(body_nep)
+    assert parsed_nep["structured"] and parsed_nep["schema"].strip()
+    segs_nep = ui_visuals.split_visual_segments(parsed_nep["schema"])
+    vis_kinds = [s["kind"] for s in segs_nep if s["kind"] in ("mermaid", "chart")]
+    assert "mermaid" in vis_kinds and "chart" in vis_kinds, f"Visuels Neptune manquants : {vis_kinds}"
+    chart_nep = [s for s in segs_nep if s["kind"] == "chart"][0]
+    assert chart_nep["spec"] is not None
+    assert "NASA" in str(chart_nep["spec"].get("source") or "")
+
+    # Description grounded Neptune passe le contrôle qualité
+    mmd_nep = [s for s in segs_nep if s["kind"] == "mermaid"][0]["source"]
+    desc_nep = ui_visuals.build_grounded_schema_description(mmd_nep, schema_kind="mermaid", lang="fr")
+    ok_dnep, reasons_dnep = ui_visuals.validate_schema_description(desc_nep, mmd_nep)
+    assert ok_dnep, f"Description Neptune rejetée : {reasons_dnep}"
+    assert "mermaid.parse" in ui_visuals.build_mermaid_component_html(
+        "flowchart LR\nS[Soleil] --> N[Neptune]", theme="dark", aria_label="Neptune", uid="nep1", lang="fr"
+    )
+
+    # 2. Étape 3 : validation syntaxique Mermaid/SVG/Chart + réparation automatique
+    ok_m, _ = ui_visuals.validate_mermaid_syntax("flowchart LR\nA[Soleil] --> B[Neptune]")
+    assert ok_m
+    bad_m, _ = ui_visuals.validate_mermaid_syntax("ceci n'est pas du mermaid")
+    assert not bad_m
+    ok_svg, _ = ui_visuals.validate_svg_syntax('<svg xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="5"/></svg>')
+    assert ok_svg
+    bad_svg, _ = ui_visuals.validate_svg_syntax("<svg><unclosed></svg>")
+    assert not bad_svg
+
+    broken_doc = (
+        "Neptune tourne en 164,8 ans [1].\n\n"
+        "<!-- AI_IMAGE_SLOT -->\n\n"
+        "<!-- AI_SCHEMA_START -->\n"
+        "```chart\n{json casse}\n```\n\n"
+        "<!-- AI_SOURCES_START -->\n"
+        "[1] [NASA Neptune Fact Sheet](https://nssdc.gsfc.nasa.gov/planetary/factsheet/neptunefact.html)"
+    )
+    repaired = graph.valider_et_reparer_schemas(broken_doc, demande=q_nep, llm=None, fiche_verifiee=sheet_nep)
+    repaired_segs = ui_visuals.split_visual_segments(repaired)
+    assert any(s["kind"] == "chart" and s.get("spec") is not None for s in repaired_segs)
+
+    # 3. Étape 4 (dernier recours) : tableau récapitulatif HTML propre (jamais de section SCHÉMA vide)
+    tbl_html = ui_visuals.build_last_resort_summary_table_html(
+        question=q_nep,
+        body_text="Neptune est la 8e planète à 30 UA du Soleil, avec un jour de 16 h et une année de 165 ans.",
+        sources=parsed_nep["sources"],
+        lang="fr",
+    )
+    assert "ai-schema-table-card" in tbl_html and "<table" in tbl_html
+    assert "ai-schema-desc" in tbl_html and "NASA" in tbl_html
+
+    # 4. Vérification « C'est quoi une éclipse ? » : schéma + 3 suggestions directes < 70 car.
+    q_ecl = "C'est quoi une éclipse ?"
+    sheet_ecl = facts_store.detect_fact_sheet(q_ecl)
+    fixed_ecl = facts_store.verify_and_enrich_fact_sheet_response("Une éclipse est un alignement.", sheet_ecl)
+    fixed_ecl = graph._assurer_relance_formatee(fixed_ecl, demande=q_ecl, branche="documentation", llm=None)
+    _, sugs_ecl = ui_assistant._split_assistant_content({"content": fixed_ecl})
+    assert len(sugs_ecl) == 3
+    assert all(len(s) <= 70 and not s.lower().startswith("tu ") for s in sugs_ecl)
+
+    # 5. Vérification CSS dark/light & absence d'erreur de formatage dans inject_theme_css
+    src_asst = inspect.getsource(ui_assistant)
+    assert "Pour aller plus loin" in src_asst
+    assert "_render_audio_player" in src_asst
+    src_theme = inspect.getsource(theme)
+    assert "ai-schema-table-card" in src_theme
+    assert "aiSuggestFadeIn" in src_theme
+    print("[OK] Neptune & Éclipse : schéma garanti en 4 étapes, tableau dernier recours et suggestions directes validés")
+
+
+def test_barre_actions_neptune():
+    import json
+    import tempfile
+    import facts_store
+    import ui_actions
+
+    q_nep = "Parle-moi de Neptune"
+    sheet_nep = facts_store.detect_fact_sheet(q_nep)
+    raw_nep = (
+        "Question : Parle-moi de Neptune\n"
+        "Réponse : <strong>Neptune</strong> est la 8ᵉ planète du Système solaire, à 30,05 UA du Soleil.\n\n"
+        "<!-- AI_SCHEMA_START -->\n"
+    )
+    enriched_nep = facts_store.verify_and_enrich_fact_sheet_response(raw_nep, sheet_nep)
+    enriched_nep = graph._assurer_structure_4_sections(
+        enriched_nep, demande=q_nep, branche="documentation", llm=None, traces=[], fiche_verifiee=sheet_nep
+    )
+    body_nep, _ = ui_assistant._split_assistant_content({"content": enriched_nep})
+
+    # 1. Contenu copié : Markdown propre, sans HTML, sans Question/Réponse, sans code Mermaid, avec descriptions & sources
+    clean_md = ui_actions.build_clean_markdown_export(body_nep, question=q_nep, include_question=False, lang="fr")
+    assert "Neptune" in clean_md
+    assert "<!--" not in clean_md and "<strong>" not in clean_md and "<div" not in clean_md
+    assert "Question :" not in clean_md and "Réponse :" not in clean_md
+    assert "flowchart" not in clean_md and "```mermaid" not in clean_md and "```chart" not in clean_md
+    assert "## Schémas" in clean_md
+    assert "## Sources" in clean_md and "NASA Neptune Fact Sheet" in clean_md and "https://nssdc.gsfc.nasa.gov" in clean_md
+
+    clean_md_q = ui_actions.build_clean_markdown_export(body_nep, question=q_nep, include_question=True, lang="fr")
+    assert clean_md_q.startswith("# Parle-moi de Neptune")
+    assert "Question :" not in clean_md_q
+
+    # 2. Partage anonyme & retour utilisateur anonyme (zéro donnée privée / zéro thread_id)
+    with tempfile.TemporaryDirectory() as tmpd:
+        share_path = Path(tmpd) / "shared.json"
+        fb_path = Path(tmpd) / "feedback.json"
+        sid = ui_actions.save_shared_response(q_nep, clean_md, lang="fr", store_path=share_path)
+        loaded = ui_actions.load_shared_response(sid, store_path=share_path)
+        assert loaded is not None and loaded["question"] == q_nep and "NASA Neptune Fact Sheet" in loaded["markdown"]
+        assert "thread_id" not in loaded and "user" not in loaded
+
+        fb_rec = ui_actions.save_feedback(
+            sid, "down", reason="missing_visual", comment="Schéma interne souhaité", topic=q_nep, store_path=fb_path
+        )
+        assert fb_rec["rating"] == "down" and fb_rec["reason"] == "missing_visual"
+        fb_json = json.loads(fb_path.read_text(encoding="utf-8"))
+        assert sid in fb_json and "thread_id" not in fb_json[sid]
+
+    # 3. Export PDF structuré : ordre Texte -> Image -> Schéma -> Sources
+    pdf_sec = ui_actions.build_pdf_export_sections(
+        body_nep,
+        question=q_nep,
+        image_info={
+            "image_url": "https://upload.wikimedia.org/neptune.jpg",
+            "caption": "Neptune par Voyager 2",
+            "source_name": "Wikimedia Commons",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Neptune.jpg",
+        },
+        lang="fr",
+    )
+    assert pdf_sec["text_html"] and pdf_sec["image"]["url"].startswith("https://")
+    assert len(pdf_sec["schemas"]) >= 2 and len(pdf_sec["sources"]) >= 1
+
+    # 4. Composant barre d'actions en mode sombre ET clair + mobile + accessibilité + zéro innerHTML
+    for theme_mode in ("dark", "light"):
+        bar_html = ui_actions.build_response_action_bar_html(
+            msg_idx=0,
+            question=q_nep,
+            body_text=body_nep,
+            spoken_text=ui_assistant._clean_text_for_speech(body_nep, "fr"),
+            speech_lang="fr-FR",
+            theme=theme_mode,
+            lang="fr",
+            share_id="abc123def456",
+            regen_trigger_id="regen_0",
+            feedback_bridge_key="fb_0",
+        )
+        assert "innerHTML" not in bar_html
+        assert "DOMPurify" in bar_html and "DOMPurify.sanitize" in bar_html
+        assert 'setAttribute("role", "toolbar")' in bar_html
+        assert "Actions sur la réponse" in bar_html
+        assert "ArrowRight" in bar_html and "ArrowLeft" in bar_html
+        assert "navigator.clipboard.writeText" in bar_html and 'execCommand("copy")' in bar_html
+        assert "navigator.share" in bar_html and "wa.me" in bar_html and "linkedin.com" in bar_html and "twitter.com" in bar_html
+        assert 'a.rel = "noopener noreferrer"' in bar_html and 'a.target = "_blank"' in bar_html
+        assert "speechSynthesis" in bar_html and "SpeechSynthesisUtterance" in bar_html
+        assert "Copié ✓" in bar_html and "Qu'est-ce qui n'allait pas ?" in bar_html
+        assert "Télécharger en PDF" in bar_html and "Télécharger en Markdown" in bar_html
+        assert "@media (max-width: 640px)" in bar_html and "act-mobile-overflow" in bar_html
+        assert "prefers-reduced-motion" in bar_html
+        assert "--act-bg:" in bar_html and "--act-accent:" in bar_html
+
+    # 5. Vérifier le pont Régénérer (replace_idx) et les styles toast globaux dans theme.py
+    src_asst = inspect.getsource(ui_assistant)
+    assert "replace_idx" in src_asst and "_render_response_action_bar" in src_asst and "load_shared_response" in src_asst
+    src_theme = inspect.getsource(theme)
+    assert "exo-action-toast-host" in src_theme and "ai-action-bridge-marker" in src_theme
+    print("[OK] Barre d'actions complète (Neptune, Copier/MD, Partager mobile+desktop, Écouter/Arrêter, Régénérer, Feedback, PDF/DOMPurify, clair/sombre/mobile) validée")
+
+
 if __name__ == "__main__":
     test_dataset_exigences()
     test_corpus_et_decoupage()
@@ -712,4 +1182,9 @@ if __name__ == "__main__":
     test_assistant_wait_timer()
     test_sidebar_avatar_picker()
     test_archives_nasa()
+    test_visuels_et_fiabilite_mars()
+    test_eclipse_propre_medias_et_sources()
+    test_structure_4_sections_et_attente_design()
+    test_neptune_schema_garanti_et_suggestions()
+    test_barre_actions_neptune()
     print("\nTOUS LES TESTS DÉTERMINISTES SONT PASSÉS.")

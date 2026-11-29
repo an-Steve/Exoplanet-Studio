@@ -28,6 +28,7 @@ if str(SRC) not in sys.path:
 from data_loader import filter_exoplanets, load_exoplanets  # noqa: E402
 from i18n import LANGUAGE_OPTIONS, SUPPORTED_LANGUAGES, get_lang, t  # noqa: E402
 from theme import (  # noqa: E402
+    build_ai_wait_script,
     build_kpi_tooltip_script,
     get_app_logo_data_uri,
     get_app_logo_image,
@@ -431,6 +432,8 @@ def _render_sidebar(pg, page_home, page_assistant, page_explorer, page_about, me
         components.html(_build_avatar_picker_script(lang), height=0, scrolling=False)
         st.markdown('<div class="kpi-tooltip-ctrl-marker"></div>', unsafe_allow_html=True)
         components.html(build_kpi_tooltip_script(), height=0, scrolling=False)
+        st.markdown('<div class="ai-wait-ctrl-marker"></div>', unsafe_allow_html=True)
+        components.html(build_ai_wait_script(), height=0, scrolling=False)
 
 
 def _build_avatar_picker_script(lang: str) -> str:

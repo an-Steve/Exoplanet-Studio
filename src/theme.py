@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import io
+from typing import Any
 
 import numpy as np
 import plotly.graph_objects as go
@@ -313,6 +314,78 @@ div[data-testid="stJson"] svg {
     --text-color: var(--text);
     --primary-color: var(--accent);
     color-scheme: {color_scheme};
+}}
+
+/* Variables CSS du composant d'attente IA (.ai-wait) : clair par défaut + sombre système */
+:root {{
+    --ai-wait-bg: #ffffff;
+    --ai-wait-bg-elevated: #f8fafc;
+    --ai-wait-border: #cbd5e1;
+    --ai-wait-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+    --ai-wait-text: #0f172a;
+    --ai-wait-muted: #475569;
+    --ai-wait-accent: #0369a1;
+    --ai-wait-accent-2: #4338ca;
+    --ai-wait-accent-soft: rgba(3, 105, 161, 0.12);
+    --ai-wait-accent-border: rgba(3, 105, 161, 0.30);
+    --ai-wait-done: #10b981;
+    --ai-wait-upcoming: rgba(148, 163, 184, 0.35);
+    --ai-wait-code-bg: rgba(3, 105, 161, 0.09);
+    --ai-wait-code-border: rgba(3, 105, 161, 0.25);
+    --ai-wait-code-text: #075985;
+    --ai-wait-badge-bg: rgba(3, 105, 161, 0.10);
+    --ai-wait-badge-border: rgba(3, 105, 161, 0.28);
+    --ai-wait-badge-text: #075985;
+    --ai-wait-track: rgba(148, 163, 184, 0.24);
+    --ai-wait-radius: 14px;
+    --ai-wait-pad-y: 14px;
+    --ai-wait-pad-x: 18px;
+    --ai-wait-gap: 10px;
+}}
+@media (prefers-color-scheme: dark) {{
+    :root {{
+        --ai-wait-bg: #131c31;
+        --ai-wait-bg-elevated: #1a2642;
+        --ai-wait-border: rgba(56, 189, 248, 0.34);
+        --ai-wait-shadow: 0 8px 24px rgba(2, 6, 23, 0.42), 0 0 22px rgba(56, 189, 248, 0.12);
+        --ai-wait-text: #f1f5f9;
+        --ai-wait-muted: #94a3b8;
+        --ai-wait-accent: #38bdf8;
+        --ai-wait-accent-2: #818cf8;
+        --ai-wait-accent-soft: rgba(56, 189, 248, 0.16);
+        --ai-wait-accent-border: rgba(56, 189, 248, 0.38);
+        --ai-wait-done: #34d399;
+        --ai-wait-upcoming: rgba(148, 163, 184, 0.26);
+        --ai-wait-code-bg: rgba(56, 189, 248, 0.12);
+        --ai-wait-code-border: rgba(56, 189, 248, 0.32);
+        --ai-wait-code-text: #7dd3fc;
+        --ai-wait-badge-bg: rgba(56, 189, 248, 0.14);
+        --ai-wait-badge-border: rgba(56, 189, 248, 0.34);
+        --ai-wait-badge-text: #7dd3fc;
+        --ai-wait-track: rgba(148, 163, 184, 0.20);
+    }}
+}}
+/* Synchronisation des variables .ai-wait avec le basculeur de thème interne Streamlit */
+.stApp {{
+    --ai-wait-bg: var(--bg-card);
+    --ai-wait-bg-elevated: var(--bg-card-elevated);
+    --ai-wait-border: var(--border-strong);
+    --ai-wait-shadow: var(--shadow-md), 0 0 20px var(--accent-soft);
+    --ai-wait-text: var(--text-primary);
+    --ai-wait-muted: var(--text-muted);
+    --ai-wait-accent: var(--accent);
+    --ai-wait-accent-2: var(--secondary-accent);
+    --ai-wait-accent-soft: var(--accent-soft);
+    --ai-wait-accent-border: var(--accent-border);
+    --ai-wait-done: var(--wait-green-text);
+    --ai-wait-upcoming: var(--border-subtle);
+    --ai-wait-code-bg: var(--accent-soft);
+    --ai-wait-code-border: var(--accent-border);
+    --ai-wait-code-text: var(--accent-text);
+    --ai-wait-badge-bg: var(--accent-soft);
+    --ai-wait-badge-border: var(--accent-border);
+    --ai-wait-badge-text: var(--accent-text);
+    --ai-wait-track: var(--border-subtle);
 }}
 
 /* --- Masquage des éléments parasites Streamlit (tout en gardant le bouton de réouverture de la barre latérale) --- */
@@ -2148,55 +2221,78 @@ div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .
     }}
 }}
 
-/* --- Boutons de relance cliquables (gras + souligné, responsive mobile) --- */
+/* --- Questions suggérées (« POUR ALLER PLUS LOIN » : discret, lisible, accessible, cascade 60ms) --- */
+@keyframes aiSuggestFadeIn {{
+    0% {{
+        opacity: 0;
+        transform: translateY(7px);
+    }}
+    100% {{
+        opacity: 1;
+        transform: translateY(0);
+    }}
+}}
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) {{
     display: flex !important;
     flex-direction: column !important;
-    gap: var(--space-sm) !important;
-    margin-top: var(--space-md) !important;
-    margin-bottom: var(--space-md) !important;
-    animation: uiFadeSlideUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+    gap: 8px !important;
+    margin-top: 12px !important;
+    margin-bottom: 12px !important;
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) > div[data-testid="stElementContainer"]:has(.stButton) {{
+    opacity: 0;
+    animation: aiSuggestFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) > div[data-testid="stElementContainer"]:has(.stButton):nth-of-type(3) {{
+    animation-delay: 0ms;
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) > div[data-testid="stElementContainer"]:has(.stButton):nth-of-type(4) {{
+    animation-delay: 60ms;
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) > div[data-testid="stElementContainer"]:has(.stButton):nth-of-type(5) {{
+    animation-delay: 120ms;
 }}
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button,
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"] {{
     display: flex !important;
     align-items: center !important;
     justify-content: flex-start !important;
-    gap: 10px !important;
+    gap: 11px !important;
     width: 100% !important;
     text-align: left !important;
     white-space: normal !important;
     word-break: break-word !important;
     height: auto !important;
     min-height: 44px !important;
-    padding: 10px 14px !important;
-    border-radius: 11px !important;
-    background: var(--accent-soft) !important;
-    border: 1px solid var(--accent-border) !important;
-    box-shadow: var(--shadow-sm) !important;
-    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease !important;
+    padding: 11px 15px !important;
+    border-radius: 13px !important;
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border-subtle) !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease !important;
 }}
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button::before,
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]::before {{
-    content: "";
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent), var(--secondary-accent));
-    box-shadow: 0 0 8px var(--accent-border);
+    content: "✦";
+    font-size: 0.85rem;
+    line-height: 1;
+    color: var(--accent);
+    opacity: 0.72;
     flex-shrink: 0;
+    transition: opacity 0.16s ease, transform 0.16s ease;
 }}
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button::after,
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]::after {{
     content: "→";
     margin-left: auto;
-    padding-left: 8px;
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: var(--accent) !important;
+    padding-left: 10px;
+    font-size: 0.94rem;
+    font-weight: 500;
+    color: var(--text-muted) !important;
     text-decoration: none !important;
     flex-shrink: 0;
-    transition: transform 0.16s ease;
+    transition: transform 0.16s ease, color 0.16s ease;
 }}
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button > div,
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"] > div {{
@@ -2206,37 +2302,67 @@ div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .
 }}
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button p,
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"] p {{
-    font-weight: 700 !important;
-    text-decoration: underline !important;
-    text-decoration-thickness: 1.6px !important;
-    text-underline-offset: 4px !important;
-    text-decoration-color: var(--accent) !important;
-    color: var(--accent-text) !important;
+    font-weight: 500 !important;
+    font-size: 0.95rem !important;
+    text-decoration: none !important;
+    color: var(--text-primary) !important;
     line-height: 1.45 !important;
     text-align: left !important;
     margin: 0 !important;
 }}
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button:hover,
-div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:hover {{
-    background: var(--bg-hover) !important;
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:hover,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button:focus-visible,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:focus-visible {{
+    background: var(--accent-soft) !important;
     border-color: var(--accent) !important;
-    box-shadow: var(--shadow-md) !important;
-    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm) !important;
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button:focus-visible,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:focus-visible {{
+    outline: 2px solid var(--accent) !important;
+    outline-offset: 2px !important;
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button:hover::before,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:hover::before,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button:focus-visible::before,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:focus-visible::before {{
+    opacity: 1;
 }}
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button:hover::after,
-div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:hover::after {{
-    transform: translateX(3px);
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:hover::after,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button:focus-visible::after,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:focus-visible::after {{
+    color: var(--accent) !important;
+    transform: translateX(4px);
+}}
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button:active,
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]:active {{
+    transform: translateY(1px) scale(0.992);
+}}
+@media (prefers-reduced-motion: reduce) {{
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) > div[data-testid="stElementContainer"]:has(.stButton) {{
+        opacity: 1 !important;
+        animation: none !important;
+    }}
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button,
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"],
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button::after,
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"]::after {{
+        transition: none !important;
+        transform: none !important;
+    }}
 }}
 @media (max-width: 640px) {{
     div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button,
     div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"] {{
-        min-height: 48px !important;
+        min-height: 46px !important;
         padding: 11px 12px !important;
-        gap: 8px !important;
+        gap: 9px !important;
     }}
     div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) .stButton > button p,
     div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .assistant-followups-marker) button[data-testid="stBaseButton-secondary"] p {{
-        font-size: 0.85rem !important;
+        font-size: 0.90rem !important;
     }}
 }}
 div[data-testid="stElementContainer"]:has(.assistant-search-marker) + div[data-testid="stElementContainer"] div[data-testid="stForm"] {{
@@ -2291,79 +2417,184 @@ div[data-testid="stElementContainer"]:has(.assistant-search-marker) + div[data-t
     box-shadow: 0 6px 20px var(--accent-border) !important;
 }}
 
-/* --- Animation d'attente (Assistant IA & Génération Dashboard) --- */
+/* --- Composant d'attente IA (.ai-wait) --- */
+.ai-wait,
 .ai-wait-card {{
     display: flex;
-    align-items: center;
-    gap: 16px;
-    background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-card-elevated) 100%);
-    border: 1px solid var(--border-strong);
-    border-radius: 14px;
-    padding: 16px 20px;
+    flex-direction: column;
+    gap: var(--ai-wait-gap);
+    background: linear-gradient(135deg, var(--ai-wait-bg) 0%, var(--ai-wait-bg-elevated) 100%);
+    border: 1px solid var(--ai-wait-border);
+    border-radius: var(--ai-wait-radius);
+    padding: var(--ai-wait-pad-y) var(--ai-wait-pad-x);
     margin: 12px 0 14px 0;
-    box-shadow: var(--shadow-md), 0 0 24px var(--accent-soft);
+    box-shadow: var(--ai-wait-shadow);
     position: relative;
     overflow: hidden;
-    animation: uiFadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+    color: var(--ai-wait-text);
+    animation: uiFadeSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }}
-.ai-wait-orbit {{
-    position: relative;
-    width: 46px;
-    height: 46px;
-    flex-shrink: 0;
+.ai-wait-header {{
     display: flex;
     align-items: center;
-    justify-content: center;
-}}
-.ai-wait-ring {{
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    border: 2px solid var(--accent-soft);
-    border-top-color: var(--accent);
-    border-right-color: var(--secondary-accent);
-    animation: aiOrbitSpin 1.35s linear infinite;
-}}
-.ai-wait-ring::after {{
-    content: "";
-    position: absolute;
-    top: -3px;
-    left: 50%;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 10px var(--accent);
-    transform: translateX(-50%);
-}}
-.ai-wait-ring-2 {{
-    position: absolute;
-    inset: 8px;
-    border-radius: 50%;
-    border: 1.5px dashed var(--secondary-accent);
-    opacity: 0.7;
-    animation: aiOrbitSpinRev 2.6s linear infinite;
-}}
-.ai-wait-core {{
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #e0f2fe, var(--accent) 55%, var(--secondary-accent) 100%);
-    box-shadow: 0 0 12px var(--accent);
-    animation: aiCorePulse 1.5s ease-in-out infinite;
-}}
-.ai-wait-body {{
-    flex: 1;
-    min-width: 0;
-}}
-.ai-wait-title-row {{
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    gap: 10px;
     flex-wrap: wrap;
 }}
-.ai-wait-title-row .chat-wait-badge {{
+.ai-wait-logo,
+.ai-wait-orbit {{
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    display: inline-block;
+    color: var(--ai-wait-accent, var(--accent));
+    overflow: visible;
+}}
+.ai-wait-grad-start {{
+    stop-color: var(--ai-wait-accent, var(--accent));
+    stop-opacity: 1;
+}}
+.ai-wait-grad-mid {{
+    stop-color: var(--ai-wait-accent-2, var(--secondary-accent));
+    stop-opacity: 0.95;
+}}
+.ai-wait-grad-end {{
+    stop-color: var(--ai-wait-accent, var(--accent));
+    stop-opacity: 0.14;
+}}
+.ai-wait-ring {{
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-dasharray: 48 22;
+    transform-origin: 14px 14px;
+    animation: aiWaitRingSpin 2.4s linear infinite;
+}}
+.ai-wait-spark {{
+    fill: currentColor;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: aiWaitSparkPulse 1.6s ease-in-out infinite;
+}}
+.ai-wait-dot-orbit {{
+    transform-origin: 14px 14px;
+    animation: aiWaitDotOrbit 3s linear infinite;
+}}
+.ai-wait-dot-orbit-1 {{
+    animation-delay: 0s;
+}}
+.ai-wait-dot-orbit-2 {{
+    animation-delay: -1s;
+}}
+.ai-wait-dot-orbit-3 {{
+    animation-delay: -2s;
+}}
+.ai-wait-dot-1 {{
+    fill: var(--ai-wait-accent, var(--accent));
+}}
+.ai-wait-dot-2 {{
+    fill: var(--ai-wait-accent-2, var(--secondary-accent));
+}}
+.ai-wait-dot-3 {{
+    fill: currentColor;
+    opacity: 0.8;
+}}
+.ai-wait-title {{
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.90rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ai-wait-text) !important;
+}}
+.ai-wait-title-text {{
+    color: var(--ai-wait-text) !important;
+}}
+.ai-wait-pipeline {{
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-weight: 500;
+}}
+.ai-wait-pipe-paren {{
+    color: var(--ai-wait-muted);
+    font-weight: 400;
+    font-size: 0.82rem;
+}}
+.ai-wait-pill {{
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.45;
+    border: 1px solid var(--ai-wait-upcoming);
+    background: var(--ai-wait-track);
+    color: var(--ai-wait-muted) !important;
+    transition: background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
+}}
+.ai-wait-pill.is-done {{
+    background: var(--wait-green-bg);
+    border-color: var(--wait-green-border);
+    color: var(--wait-green-text) !important;
+}}
+.ai-wait-pill.is-active {{
+    background: var(--ai-wait-badge-bg);
+    border-color: var(--ai-wait-badge-border);
+    color: var(--ai-wait-badge-text) !important;
+    animation: aiWaitPillPulse 1.6s ease-in-out infinite;
+}}
+.ai-wait-pill.is-upcoming {{
+    background: var(--ai-wait-track);
+    border-color: var(--ai-wait-upcoming);
+    color: var(--ai-wait-muted) !important;
+    opacity: 0.78;
+}}
+.ai-wait-pipe-arrow {{
+    font-size: 0.72rem;
+    color: var(--ai-wait-muted);
+    opacity: 0.65;
+}}
+.ai-wait-ellipsis {{
+    display: inline-flex;
+    align-items: baseline;
+    margin-left: -3px;
+    letter-spacing: 0.06em;
+    color: var(--ai-wait-accent);
+}}
+.ai-wait-ellipsis span {{
+    display: inline-block;
+    animation: aiWaitEllipsisBlink 1.35s ease-in-out infinite;
+}}
+.ai-wait-ellipsis span:nth-child(2) {{
+    animation-delay: 0.22s;
+}}
+.ai-wait-ellipsis span:nth-child(3) {{
+    animation-delay: 0.44s;
+}}
+.ai-wait-header-right {{
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}}
+.ai-wait-counter {{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    background: var(--ai-wait-badge-bg);
+    border: 1px solid var(--ai-wait-badge-border);
+    color: var(--ai-wait-badge-text) !important;
 }}
 .explorer-result-head-row {{
     display: flex;
@@ -2379,43 +2610,83 @@ div[data-testid="stElementContainer"]:has(.assistant-search-marker) + div[data-t
     line-height: 1.3 !important;
     color: var(--text-primary) !important;
 }}
-.ai-wait-title {{
-    font-size: 0.94rem;
-    font-weight: 600;
-    color: var(--text-primary) !important;
+.ai-wait-step {{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: var(--ai-wait-muted) !important;
 }}
-.ai-wait-dots {{
+.ai-wait-step.is-fading {{
+    animation: aiWaitFadeIn 0.28s ease-out both;
+}}
+.ai-wait-step-pill {{
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    background: var(--ai-wait-badge-bg);
+    border: 1px solid var(--ai-wait-badge-border);
+    color: var(--ai-wait-badge-text) !important;
+    flex-shrink: 0;
 }}
-.ai-wait-dots span {{
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background-color: var(--accent);
-    display: inline-block;
-    animation: aiDotBounce 1.2s ease-in-out infinite;
+.ai-wait-label {{
+    font-weight: 600;
+    color: var(--ai-wait-text) !important;
 }}
-.ai-wait-dots span:nth-child(2) {{
-    animation-delay: 0.18s;
-    background-color: var(--secondary-accent);
+.ai-wait-sep {{
+    color: var(--ai-wait-muted);
+    opacity: 0.62;
+    font-weight: 400;
+    padding: 0 1px;
 }}
-.ai-wait-dots span:nth-child(3) {{
-    animation-delay: 0.36s;
-    background-color: #10b981;
+.ai-wait-detail {{
+    color: var(--ai-wait-muted) !important;
+    font-weight: 400;
 }}
-.ai-wait-step {{
-    margin-top: 4px;
-    font-size: 0.81rem;
-    color: var(--text-secondary) !important;
-    line-height: 1.4;
+.ai-wait-step code,
+.ai-wait-tag {{
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 0.76rem;
+    font-weight: 500;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--ai-wait-code-bg) !important;
+    border: 1px solid var(--ai-wait-code-border) !important;
+    color: var(--ai-wait-code-text) !important;
+    line-height: 1.35;
 }}
-.ai-wait-wave {{
-    margin-top: 10px;
+.ai-wait-segments {{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: 2px;
+}}
+.ai-wait-seg {{
     height: 4px;
     border-radius: 999px;
-    background-color: var(--border-subtle);
+    background-color: var(--ai-wait-upcoming);
+    transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}}
+.ai-wait-seg.is-done {{
+    background-color: var(--ai-wait-done);
+}}
+.ai-wait-seg.is-active {{
+    background-color: var(--ai-wait-accent);
+    box-shadow: 0 0 8px var(--ai-wait-accent-soft);
+}}
+.ai-wait-seg.is-upcoming {{
+    background-color: var(--ai-wait-upcoming);
+}}
+.ai-wait-wave {{
+    height: 3px;
+    border-radius: 999px;
+    background-color: var(--ai-wait-track);
     overflow: hidden;
     position: relative;
 }}
@@ -2425,26 +2696,521 @@ div[data-testid="stElementContainer"]:has(.assistant-search-marker) + div[data-t
     bottom: 0;
     width: 42%;
     border-radius: 999px;
-    background: linear-gradient(90deg, transparent, var(--accent), var(--secondary-accent), transparent);
+    background: linear-gradient(90deg, transparent, var(--ai-wait-accent), var(--ai-wait-accent-2), transparent);
     animation: aiWaveSlide 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }}
-@keyframes aiOrbitSpin {{
+@keyframes aiWaitRingSpin {{
     to {{ transform: rotate(360deg); }}
 }}
-@keyframes aiOrbitSpinRev {{
-    to {{ transform: rotate(-360deg); }}
+@keyframes aiWaitSparkPulse {{
+    0%, 100% {{ transform: scale(0.9); opacity: 0.7; }}
+    50% {{ transform: scale(1.1); opacity: 1; }}
 }}
-@keyframes aiCorePulse {{
-    0%, 100% {{ transform: scale(0.92); opacity: 0.85; }}
-    50% {{ transform: scale(1.12); opacity: 1; }}
+@keyframes aiWaitDotOrbit {{
+    to {{ transform: rotate(360deg); }}
 }}
-@keyframes aiDotBounce {{
-    0%, 80%, 100% {{ transform: translateY(0); opacity: 0.45; }}
-    40% {{ transform: translateY(-4px); opacity: 1; }}
+@keyframes aiWaitPillPulse {{
+    0%, 100% {{ opacity: 0.86; box-shadow: 0 0 0 0 var(--ai-wait-accent-soft); }}
+    50% {{ opacity: 1; box-shadow: 0 0 0 3px var(--ai-wait-accent-soft); }}
+}}
+@keyframes aiWaitEllipsisBlink {{
+    0%, 20% {{ opacity: 0.2; }}
+    50% {{ opacity: 1; }}
+    80%, 100% {{ opacity: 0.2; }}
+}}
+@keyframes aiWaitFadeIn {{
+    from {{ opacity: 0; transform: translateY(3px); }}
+    to {{ opacity: 1; transform: translateY(0); }}
 }}
 @keyframes aiWaveSlide {{
     0% {{ left: -45%; }}
     100% {{ left: 105%; }}
+}}
+@media (prefers-reduced-motion: reduce) {{
+    .ai-wait,
+    .ai-wait-card,
+    .ai-wait-logo,
+    .ai-wait-orbit,
+    .ai-wait-ring,
+    .ai-wait-spark,
+    .ai-wait-dot-orbit,
+    .ai-wait-pill,
+    .ai-wait-pill.is-active,
+    .ai-wait-ellipsis span,
+    .ai-wait-step,
+    .ai-wait-step.is-fading,
+    .ai-wait-seg,
+    .ai-wait-wave-bar {{
+        animation: none !important;
+        transition: none !important;
+    }}
+    .ai-wait-ellipsis span {{
+        opacity: 1 !important;
+    }}
+    .ai-wait-ring,
+    .ai-wait-dot-orbit {{
+        display: none !important;
+    }}
+    .ai-wait-spark {{
+        transform: scale(1) !important;
+        opacity: 1 !important;
+    }}
+    .ai-wait-wave-bar {{
+        left: 0 !important;
+        width: 100% !important;
+        opacity: 0.45;
+    }}
+}}
+div[data-testid="stElementContainer"]:has(.ai-wait-ctrl-marker),
+div[data-testid="stElementContainer"]:has(.ai-wait-ctrl-marker) + div[data-testid="stElementContainer"] {{
+    display: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+}}
+
+/* --- Visuels inline Assistant IA (placeholder streaming, repli code brut, lightbox zoom) --- */
+.ai-visual-placeholder {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    margin: 10px 0 12px 0;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-card-elevated) 100%);
+    border: 1px dashed var(--accent-border);
+    color: var(--text-secondary) !important;
+    font-size: 0.84rem;
+    position: relative;
+    overflow: hidden;
+}}
+.ai-visual-ph-dot {{
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    animation: aiWaitSparkPulse 1.4s ease-in-out infinite;
+}}
+.ai-visual-ph-text {{
+    font-weight: 500;
+    color: var(--text-primary) !important;
+}}
+.ai-visual-ph-shimmer {{
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, var(--accent-soft) 50%, transparent 100%);
+    transform: translateX(-100%);
+    animation: aiVisualShimmer 1.6s ease-in-out infinite;
+    pointer-events: none;
+}}
+.ai-visual-fallback {{
+    margin: 10px 0 12px 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+}}
+.ai-visual-fallback-msg {{
+    font-size: 0.78rem;
+    color: var(--text-muted) !important;
+    margin-bottom: 8px;
+}}
+.ai-visual-fallback-pre {{
+    margin: 0 !important;
+    padding: 10px 12px !important;
+    border-radius: 8px !important;
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-subtle) !important;
+    overflow-x: auto;
+    font-size: 0.78rem !important;
+    line-height: 1.45 !important;
+    color: var(--text-primary) !important;
+}}
+#exo-visual-lightbox {{
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    background: rgba(2, 6, 23, 0.76);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}}
+.exo-vis-lb-panel {{
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    max-width: 94vw;
+    max-height: 90vh;
+    width: min(1040px, 94vw);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+}}
+.exo-vis-lb-head {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+}}
+.exo-vis-lb-title {{
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}}
+.exo-vis-lb-close {{
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card-elevated);
+    color: var(--text-primary);
+    border-radius: 8px;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    font-size: 0.9rem;
+}}
+.exo-vis-lb-close:hover,
+.exo-vis-lb-close:focus-visible {{
+    border-color: var(--accent);
+    outline: none;
+}}
+.exo-vis-lb-body {{
+    padding: 18px;
+    overflow: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}}
+.exo-vis-lb-img {{
+    max-width: 100%;
+    max-height: 76vh;
+    height: auto;
+    border-radius: 8px;
+}}
+@keyframes aiVisualShimmer {{
+    to {{ transform: translateX(100%); }}
+}}
+@media (prefers-reduced-motion: reduce) {{
+    .ai-visual-ph-dot,
+    .ai-visual-ph-shimmer {{
+        animation: none !important;
+    }}
+    .ai-visual-ph-shimmer {{
+        display: none !important;
+    }}
+}}
+/* --- Structure visuelle 4 sections (Texte -> Image -> Schéma -> Sources) --- */
+.ai-sec-divider {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 14px 0 8px 0;
+}}
+.ai-sec-pill {{
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent-text) !important;
+    white-space: nowrap;
+}}
+.ai-sec-line {{
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
+}}
+.ai-sec-no-image {{
+    padding: 10px 14px;
+    margin: 4px 0 6px 0;
+    border-radius: 10px;
+    background: var(--bg-card);
+    border: 1px dashed var(--border-subtle);
+    color: var(--text-muted) !important;
+    font-size: 0.82rem;
+    font-style: italic;
+}}
+.ai-sec-sources {{
+    padding: 12px 14px;
+    margin: 4px 0 10px 0;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+}}
+.ai-sec-source-list {{
+    list-style: none;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}}
+.ai-sec-source-item {{
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-secondary) !important;
+}}
+.ai-sec-source-num {{
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--accent-text) !important;
+    flex-shrink: 0;
+}}
+.ai-sec-source-link {{
+    color: var(--accent-text) !important;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    word-break: break-word;
+}}
+.ai-sec-source-link:hover,
+.ai-sec-source-link:focus-visible {{
+    color: var(--accent) !important;
+}}
+.ai-sec-source-text {{
+    color: var(--text-secondary) !important;
+}}
+.ai-gen-badge-row {{
+    margin: 2px 0 6px 0;
+}}
+.ai-gen-badge {{
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    background: var(--secondary-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--secondary-text) !important;
+}}
+.ai-svg-diagram-card {{
+    margin: 6px 0 10px 0 !important;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+}}
+.ai-svg-diagram-head {{
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+}}
+.ai-svg-diagram-stage {{
+    width: 100%;
+    overflow-x: auto;
+    text-align: center;
+}}
+.ai-svg-diagram-stage svg {{
+    max-width: 100%;
+    height: auto;
+    display: inline-block;
+    border-radius: 8px;
+}}
+.ai-svg-diagram-caption,
+.ai-diagram-caption {{
+    margin-top: 8px;
+    font-size: 0.80rem;
+    color: var(--text-secondary) !important;
+    line-height: 1.45;
+}}
+.ai-diagram-meta {{
+    padding: 8px 12px;
+    margin: 6px 0 10px 0;
+    border-radius: 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+}}
+.ai-diagram-credit {{
+    margin-top: 4px;
+    font-size: 0.76rem;
+    color: var(--text-muted) !important;
+}}
+.ai-diagram-credit a {{
+    color: var(--accent-text) !important;
+    text-decoration: underline;
+}}
+/* --- Tableau récapitulatif de dernier recours (Étape 4 : jamais de section SCHÉMA vide) --- */
+.ai-schema-table-card {{
+    margin: 6px 0 10px 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+}}
+.ai-schema-table-wrap {{
+    width: 100%;
+    overflow-x: auto;
+    margin-bottom: 8px;
+}}
+.ai-schema-table {{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}}
+.ai-schema-table thead th {{
+    text-align: left;
+    padding: 7px 10px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--accent-text);
+    background: var(--bg-card-elevated);
+    border-bottom: 1px solid var(--border-subtle);
+}}
+.ai-schema-table tbody th,
+.ai-schema-table tbody td {{
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    vertical-align: top;
+}}
+.ai-schema-table tbody th {{
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+}}
+.ai-schema-table tbody tr:last-child th,
+.ai-schema-table tbody tr:last-child td {{
+    border-bottom: none;
+}}
+/* --- Bloc description discret sous chaque schéma (légende -> description -> source/badge IA) --- */
+.ai-schema-meta {{
+    margin: 8px 0 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}}
+.ai-schema-legend {{
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--text-primary) !important;
+    line-height: 1.4;
+}}
+.ai-schema-desc {{
+    padding: 9px 13px;
+    border-radius: 0 9px 9px 0;
+    border-left: 3px solid var(--accent-border);
+    background: var(--bg-card-elevated);
+    color: var(--text-muted) !important;
+    font-size: 0.85rem;
+    line-height: 1.55;
+}}
+.ai-schema-desc-tag {{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--accent-text) !important;
+    margin-bottom: 3px;
+}}
+.ai-schema-desc-text {{
+    margin: 0 !important;
+    font-size: 0.85rem !important;
+    line-height: 1.55 !important;
+    color: var(--text-secondary) !important;
+}}
+.ai-schema-source-row {{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.76rem;
+    color: var(--text-muted) !important;
+}}
+.ai-schema-source-row a {{
+    color: var(--accent-text) !important;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}}
+@media (max-width: 640px) {{
+    .ai-schema-desc {{
+        padding: 8px 10px;
+        font-size: 0.83rem;
+    }}
+}}
+
+/* --- Barre d'actions IA : ponts cachés Streamlit & toast léger global en bas d'écran --- */
+div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .ai-action-bridge-marker) {{
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    pointer-events: none !important;
+}}
+@keyframes exoToastIn {{
+    from {{
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+    }}
+    to {{
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }}
+}}
+.exo-action-toast-host {{
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 999998;
+    pointer-events: none;
+    display: flex;
+    justify-content: center;
+    max-width: calc(100vw - 24px);
+}}
+.exo-action-toast {{
+    padding: 9px 16px;
+    border-radius: 11px;
+    background: var(--bg-card-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--accent-border);
+    box-shadow: var(--shadow-md);
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.35;
+    animation: exoToastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}}
+.exo-action-toast.is-error {{
+    border-color: var(--border-strong);
+}}
+.exo-action-toast.is-hiding {{
+    opacity: 0;
+    transform: translateY(6px);
+}}
+@media (prefers-reduced-motion: reduce) {{
+    .exo-action-toast {{
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+    }}
 }}
 
 /* --- Carte Infos Personnelles (bas de la barre latérale gauche) --- */
@@ -4045,29 +4811,679 @@ def build_kpi_tooltip_script() -> str:
 """
 
 
-def render_waiting_animation_html(
-    title: str,
-    step_text: str,
-    wait_badge_html: str = "",
-) -> str:
-    """Retourne le bloc HTML/CSS de l'animation d'attente cosmique pendant le traitement IA."""
-    import html as _html  # noqa: PLC0415
+_AI_WAIT_DEFAULT_STEPS: tuple[dict[str, Any], ...] = (
+    {
+        "badge": "Étape 1/3",
+        "stage": 0,
+        "label": "Mémoire vérifiée",
+        "sep": "·",
+        "detail": "Routage structuré",
+        "tag": "Pydantic",
+    },
+    {
+        "badge": "Étape 2/3",
+        "stage": 1,
+        "label": "Branche documentation",
+        "sep": "→",
+        "detail": "outil MCP chercher_documentation",
+        "tag": "RAG ChromaDB",
+    },
+    {
+        "badge": "Étape 3/3",
+        "stage": 2,
+        "label": "Réponse obtenue via MCP",
+        "sep": "·",
+        "detail": "Mise en forme finale",
+        "tag": "LangGraph",
+    },
+)
 
-    return f"""
-<div class="ai-wait-card" role="status" aria-live="polite">
-  <div class="ai-wait-orbit" aria-hidden="true">
-    <div class="ai-wait-ring"></div>
-    <div class="ai-wait-ring-2"></div>
-    <div class="ai-wait-core"></div>
-  </div>
-  <div class="ai-wait-body">
-    <div class="ai-wait-title-row">
-      <span class="ai-wait-title">{_html.escape(title)}</span>
-      <span class="ai-wait-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-      {wait_badge_html}
-    </div>
-    <div class="ai-wait-step">{_html.escape(step_text)}</div>
-    <div class="ai-wait-wave" aria-hidden="true"><div class="ai-wait-wave-bar"></div></div>
-  </div>
-</div>
-"""
+_AI_WAIT_TECH_TERMS_RE_STR = (
+    r"\b(?:RAG\s+ChromaDB|ChromaDB\s+RAG|chercher_documentation|resumer_dataset|"
+    r"filtrer_et_compter|statistiques|pscomppars|Pydantic|ChromaDB|LangGraph|"
+    r"Plotly|ReAct|MCP|RAG|JSON|HTML|CoT|SQL|API|LLM|WebGL|DOM|CSS|JS)\b"
+)
+
+
+def _render_inline_tech_html(text: str) -> str:
+    """Échappe le texte et entoure les termes techniques de `<code class="ai-wait-tag">`."""
+    import html as _html  # noqa: PLC0415
+    import re as _re  # noqa: PLC0415
+
+    if not text:
+        return ""
+    pattern = _re.compile(_AI_WAIT_TECH_TERMS_RE_STR, _re.IGNORECASE)
+    parts: list[str] = []
+    pos = 0
+    for match in pattern.finditer(text):
+        if match.start() > pos:
+            chunk = text[pos : match.start()]
+            parts.append(f'<span class="ai-wait-detail">{_html.escape(chunk)}</span>')
+        parts.append(f'<code class="ai-wait-tag">{_html.escape(match.group(0))}</code>')
+        pos = match.end()
+    if pos < len(text):
+        parts.append(f'<span class="ai-wait-detail">{_html.escape(text[pos:])}</span>')
+    return "".join(parts)
+
+
+def _parse_waiting_step(step_text: str) -> tuple[int, int, dict[str, Any]]:
+    """Extrait l'indice d'étape, le total et {badge, stage, label, sep, detail, tag} depuis un message backend."""
+    import re as _re  # noqa: PLC0415
+
+    raw = (step_text or "").strip()
+    idx = 0
+    total = 3
+    badge = ""
+
+    prefix_re = _re.compile(
+        r"^((?:Étape|Etape|Step|Paso|Schritt|Fase|படி)\s*)?(\d+)\s*/\s*(\d+)\s*(?:[:：\-—]\s*|\s+)",
+        _re.IGNORECASE,
+    )
+    m_prefix = prefix_re.match(raw)
+    if m_prefix:
+        word = (m_prefix.group(1) or "Étape ").strip()
+        num = int(m_prefix.group(2))
+        total = max(1, int(m_prefix.group(3)))
+        idx = max(0, min(total - 1, num - 1))
+        badge = f"{word} {num}/{total}"
+        raw = raw[m_prefix.end():].strip()
+
+    cleaned = _re.sub(r"(?:\.{3}|…)\s*$", "", raw).strip()
+
+    tech_re = _re.compile(_AI_WAIT_TECH_TERMS_RE_STR, _re.IGNORECASE)
+    tag = ""
+    m_paren = _re.search(r"\s*\(([^()]{1,40})\)\s*$", cleaned)
+    if m_paren and tech_re.search(m_paren.group(1)):
+        tag = m_paren.group(1).strip()
+        cleaned = cleaned[: m_paren.start()].strip()
+
+    label = cleaned
+    detail = ""
+    chosen_sep = ""
+    for sep in (" · ", " → ", " — "):
+        if sep in cleaned:
+            left, right = cleaned.split(sep, 1)
+            label = left.strip()
+            detail = right.strip()
+            chosen_sep = sep.strip()
+            break
+
+    if not tag and not detail:
+        m_tech = tech_re.search(cleaned)
+        if m_tech and m_tech.group(0) not in label:
+            tag = m_tech.group(0)
+
+    stage = idx if total == 3 else min(2, round((idx * 2) / max(1, total - 1)))
+    if not badge:
+        badge = f"Étape {idx + 1}/{total}"
+
+    return idx, total, {
+        "badge": badge,
+        "stage": stage,
+        "label": label,
+        "sep": chosen_sep,
+        "detail": detail,
+        "tag": tag,
+    }
+
+
+def _parse_waiting_title(title: str) -> tuple[str, list[str]]:
+    """Extrait le titre de base et les 3 pastilles du pipeline (`routage`, `MCP`, `synthèse`)."""
+    import re as _re  # noqa: PLC0415
+
+    raw = (title or "").strip() or "Analyse en cours (routage → MCP → synthèse)"
+    cleaned = _re.sub(r"(?:\.{3}|…)\s*$", "", raw).strip()
+    m = _re.match(r"^(.*?)\s*\(([^()]*→[^()]*)\)\s*$", cleaned)
+    if m:
+        base = m.group(1).strip() or "Analyse en cours"
+        pills = [p.strip() for p in m.group(2).split("→") if p.strip()]
+        if len(pills) == 3:
+            return base, pills
+    return cleaned or "Analyse en cours", ["routage", "MCP", "synthèse"]
+
+
+def render_waiting_animation_html(
+    title: str = "Analyse en cours (routage → MCP → synthèse)...",
+    step_text: str = "",
+    wait_badge_html: str = "",
+    *,
+    steps: list[dict[str, Any]] | None = None,
+    step_index: int | None = None,
+) -> str:
+    """Retourne le bloc HTML compact (sans ligne vide ni indentation CommonMark) de la carte `.ai-wait`."""
+    import html as _html  # noqa: PLC0415
+    import json as _json  # noqa: PLC0415
+    import uuid as _uuid  # noqa: PLC0415
+
+    base_title, pipeline_labels = _parse_waiting_title(title)
+    if steps:
+        steps_list = [
+            {
+                "badge": str(item.get("badge") or f"Étape {i + 1}/{len(steps)}").strip(),
+                "stage": int(item["stage"]) if "stage" in item else min(2, i),
+                "label": str(item.get("label", "")).strip(),
+                "sep": str(item.get("sep", "·" if item.get("detail") else "")).strip(),
+                "detail": str(item.get("detail", "")).strip(),
+                "tag": str(item.get("tag", "")).strip(),
+            }
+            for i, item in enumerate(steps)
+        ]
+        total = max(1, len(steps_list))
+        active_idx = max(0, min(total - 1, int(step_index or 0)))
+    else:
+        parsed_idx, parsed_total, parsed_step = _parse_waiting_step(step_text)
+        total = max(3, parsed_total)
+        steps_list = [
+            dict(_AI_WAIT_DEFAULT_STEPS[i])
+            if i < len(_AI_WAIT_DEFAULT_STEPS)
+            else {"badge": f"Étape {i + 1}/{total}", "stage": min(2, i), "label": "", "sep": "", "detail": "", "tag": ""}
+            for i in range(total)
+        ]
+        active_idx = max(0, min(total - 1, parsed_idx if step_index is None else int(step_index)))
+        steps_list[active_idx] = parsed_step
+
+    current = steps_list[active_idx]
+    active_seg = int(current.get("stage", active_idx if total == 3 else min(2, round((active_idx * 2) / max(1, total - 1)))))
+    active_seg = max(0, min(2, active_seg))
+
+    pipe_parts: list[str] = ['<span class="ai-wait-pipe-paren" aria-hidden="true">(</span>']
+    for p_idx, p_lbl in enumerate(pipeline_labels):
+        if p_idx > 0:
+            pipe_parts.append('<span class="ai-wait-pipe-arrow" aria-hidden="true">→</span>')
+        if p_idx < active_seg:
+            p_cls = "is-done"
+            p_txt = f"✓ {p_lbl}"
+        elif p_idx == active_seg:
+            p_cls = "is-active"
+            p_txt = p_lbl
+        else:
+            p_cls = "is-upcoming"
+            p_txt = p_lbl
+        pipe_parts.append(f'<span class="ai-wait-pill {p_cls}">{_html.escape(p_txt)}</span>')
+    pipe_parts.append('<span class="ai-wait-pipe-paren" aria-hidden="true">)</span>')
+
+    seg_parts: list[str] = []
+    for seg_i in range(3):
+        seg_state = "is-done" if seg_i < active_seg else ("is-active" if seg_i == active_seg else "is-upcoming")
+        seg_parts.append(f'<span class="ai-wait-seg {seg_state}"></span>')
+
+    step_parts: list[str] = []
+    if current.get("badge"):
+        step_parts.append(f'<span class="ai-wait-step-pill">{_html.escape(str(current["badge"]))}</span>')
+    if current["label"]:
+        step_parts.append(f'<strong class="ai-wait-label">{_html.escape(current["label"])}</strong>')
+    if current["detail"]:
+        if current["label"]:
+            sep_txt = current.get("sep") or "·"
+            step_parts.append(f'<span class="ai-wait-sep" aria-hidden="true">{_html.escape(sep_txt)}</span>')
+        step_parts.append(_render_inline_tech_html(current["detail"]))
+    if current["tag"]:
+        step_parts.append(f'<code class="ai-wait-tag">{_html.escape(current["tag"])}</code>')
+
+    badge_inline = " ".join(wait_badge_html.split()) if wait_badge_html else ""
+    counter_txt = f"{active_idx + 1}/{total}"
+    steps_attr = _html.escape(_json.dumps(steps_list, ensure_ascii=False), quote=True)
+    pills_attr = _html.escape(_json.dumps(pipeline_labels, ensure_ascii=False), quote=True)
+    title_attr = _html.escape(base_title, quote=True)
+    step_key = _html.escape(
+        f'{active_idx}:{total}:{current.get("badge","")}:{current["label"]}:{current["detail"]}:{current["tag"]}',
+        quote=True,
+    )
+
+    grad_id = f"ai-wait-grad-{_uuid.uuid4().hex[:8]}"
+    logo_svg = (
+        '<svg class="ai-wait-logo ai-wait-orbit" viewBox="0 0 28 28" width="26" height="26" '
+        'aria-hidden="true" focusable="false">'
+        f'<defs><linearGradient id="{grad_id}" x1="0%" y1="0%" x2="100%" y2="100%">'
+        '<stop offset="0%" class="ai-wait-grad-start"></stop>'
+        '<stop offset="62%" class="ai-wait-grad-mid"></stop>'
+        '<stop offset="100%" class="ai-wait-grad-end"></stop>'
+        "</linearGradient></defs>"
+        f'<circle class="ai-wait-ring" cx="14" cy="14" r="11" stroke="url(#{grad_id})"></circle>'
+        '<g class="ai-wait-dot-orbit ai-wait-dot-orbit-1"><circle class="ai-wait-dot-1" cx="14" cy="3" r="1.45"></circle></g>'
+        '<g class="ai-wait-dot-orbit ai-wait-dot-orbit-2"><circle class="ai-wait-dot-2" cx="14" cy="3" r="1.25"></circle></g>'
+        '<g class="ai-wait-dot-orbit ai-wait-dot-orbit-3"><circle class="ai-wait-dot-3" cx="14" cy="3" r="1.05"></circle></g>'
+        '<path class="ai-wait-spark" d="M14 8 C14.6 11.8 16.2 13.4 20 14 C16.2 14.6 14.6 16.2 14 20 C13.4 16.2 11.8 14.6 8 14 C11.8 13.4 13.4 11.8 14 8 Z"></path>'
+        "</svg>"
+    )
+
+    return "".join(
+        [
+            f'<div class="ai-wait ai-wait-card" role="status" aria-live="polite" '
+            f'data-ai-wait="1" data-title="{title_attr}" data-pills="{pills_attr}" '
+            f'data-step-index="{active_idx}" data-step-key="{step_key}" data-steps="{steps_attr}">',
+            '<div class="ai-wait-header">',
+            logo_svg,
+            '<span class="ai-wait-title">',
+            f'<span class="ai-wait-title-text">{_html.escape(base_title)}</span>',
+            f'<span class="ai-wait-pipeline">{"".join(pipe_parts)}</span>',
+            '<span class="ai-wait-ellipsis" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>',
+            "</span>",
+            '<div class="ai-wait-header-right">',
+            badge_inline,
+            f'<span class="ai-wait-counter">{_html.escape(counter_txt)}</span>',
+            "</div>",
+            "</div>",
+            f'<div class="ai-wait-step">{"".join(step_parts)}</div>',
+            f'<div class="ai-wait-segments" aria-hidden="true">{"".join(seg_parts)}</div>',
+            '<div class="ai-wait-wave" aria-hidden="true"><div class="ai-wait-wave-bar"></div></div>',
+            "</div>",
+        ]
+    )
+
+
+def build_ai_wait_script() -> str:
+    """Script JS vanilla construisant et mettant à jour `.ai-wait` via le DOM (`createElement`, `textContent`) sans `innerHTML`."""
+    return """<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;overflow:hidden;">
+<script>
+(function() {
+  const win = window.parent;
+  const doc = win && win.document;
+  if (!win || !doc) return;
+
+  if (typeof win.__exoAiWaitCleanup === "function") {
+    try { win.__exoAiWaitCleanup(); } catch (e) {}
+  }
+
+  const DEFAULT_PILLS = ["routage", "MCP", "synthèse"];
+  const DEFAULT_STEPS = [
+    { badge: "Étape 1/3", stage: 0, label: "Vérification de la mémoire et analyse de la demande par le routeur", sep: "", detail: "", tag: "" },
+    { badge: "Étape 1/3", stage: 0, label: "Mémoire vérifiée", sep: "·", detail: "Routage structuré", tag: "Pydantic" },
+    { badge: "Étape 2/3", stage: 1, label: "Branche documentation", sep: "→", detail: "outil MCP chercher_documentation", tag: "RAG ChromaDB" }
+  ];
+
+  const TECH_RE = /\\b(RAG\\s+ChromaDB|ChromaDB\\s+RAG|chercher_documentation|resumer_dataset|filtrer_et_compter|statistiques|pscomppars|Pydantic|ChromaDB|LangGraph|Plotly|ReAct|MCP|RAG|JSON|HTML|CoT|SQL|API|LLM|WebGL|DOM|CSS|JS)\\b/gi;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  let gradSeq = 0;
+
+  function createLogoSvg() {
+    gradSeq += 1;
+    const gradId = "ai-wait-dom-grad-" + gradSeq;
+
+    const svg = doc.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "ai-wait-logo ai-wait-orbit");
+    svg.setAttribute("viewBox", "0 0 28 28");
+    svg.setAttribute("width", "26");
+    svg.setAttribute("height", "26");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+
+    const defs = doc.createElementNS(SVG_NS, "defs");
+    const grad = doc.createElementNS(SVG_NS, "linearGradient");
+    grad.setAttribute("id", gradId);
+    grad.setAttribute("x1", "0%");
+    grad.setAttribute("y1", "0%");
+    grad.setAttribute("x2", "100%");
+    grad.setAttribute("y2", "100%");
+
+    const stops = [
+      { offset: "0%", cls: "ai-wait-grad-start" },
+      { offset: "62%", cls: "ai-wait-grad-mid" },
+      { offset: "100%", cls: "ai-wait-grad-end" }
+    ];
+    for (let k = 0; k < stops.length; k += 1) {
+      const stop = doc.createElementNS(SVG_NS, "stop");
+      stop.setAttribute("offset", stops[k].offset);
+      stop.setAttribute("class", stops[k].cls);
+      grad.appendChild(stop);
+    }
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+
+    const ring = doc.createElementNS(SVG_NS, "circle");
+    ring.setAttribute("class", "ai-wait-ring");
+    ring.setAttribute("cx", "14");
+    ring.setAttribute("cy", "14");
+    ring.setAttribute("r", "11");
+    ring.setAttribute("stroke", "url(#" + gradId + ")");
+    svg.appendChild(ring);
+
+    const dots = [
+      { orbitCls: "ai-wait-dot-orbit ai-wait-dot-orbit-1", dotCls: "ai-wait-dot-1", r: "1.45" },
+      { orbitCls: "ai-wait-dot-orbit ai-wait-dot-orbit-2", dotCls: "ai-wait-dot-2", r: "1.25" },
+      { orbitCls: "ai-wait-dot-orbit ai-wait-dot-orbit-3", dotCls: "ai-wait-dot-3", r: "1.05" }
+    ];
+    for (let d = 0; d < dots.length; d += 1) {
+      const g = doc.createElementNS(SVG_NS, "g");
+      g.setAttribute("class", dots[d].orbitCls);
+      const c = doc.createElementNS(SVG_NS, "circle");
+      c.setAttribute("class", dots[d].dotCls);
+      c.setAttribute("cx", "14");
+      c.setAttribute("cy", "3");
+      c.setAttribute("r", dots[d].r);
+      g.appendChild(c);
+      svg.appendChild(g);
+    }
+
+    const spark = doc.createElementNS(SVG_NS, "path");
+    spark.setAttribute("class", "ai-wait-spark");
+    spark.setAttribute(
+      "d",
+      "M14 8 C14.6 11.8 16.2 13.4 20 14 C16.2 14.6 14.6 16.2 14 20 C13.4 16.2 11.8 14.6 8 14 C11.8 13.4 13.4 11.8 14 8 Z"
+    );
+    svg.appendChild(spark);
+
+    return svg;
+  }
+
+  function appendDetailWithTechCodes(nodes, text) {
+    if (!text) return;
+    TECH_RE.lastIndex = 0;
+    let pos = 0;
+    let match;
+    while ((match = TECH_RE.exec(text)) !== null) {
+      if (match.index > pos) {
+        const span = doc.createElement("span");
+        span.className = "ai-wait-detail";
+        span.textContent = text.slice(pos, match.index);
+        nodes.push(span);
+      }
+      const codeEl = doc.createElement("code");
+      codeEl.className = "ai-wait-tag";
+      codeEl.textContent = match[0];
+      nodes.push(codeEl);
+      pos = match.index + match[0].length;
+    }
+    if (pos < text.length) {
+      const tail = doc.createElement("span");
+      tail.className = "ai-wait-detail";
+      tail.textContent = text.slice(pos);
+      nodes.push(tail);
+    }
+  }
+
+  let isMutating = false;
+
+  function parseJsonAttr(card, attrName, fallback) {
+    const raw = card.getAttribute(attrName);
+    if (!raw) return fallback.slice();
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch (e) {}
+    return fallback.slice();
+  }
+
+  function parseSteps(card) {
+    const rawList = parseJsonAttr(card, "data-steps", DEFAULT_STEPS);
+    return rawList.map(function(item, i) {
+      return {
+        badge: item && item.badge ? String(item.badge) : ("Étape " + (i + 1) + "/" + rawList.length),
+        stage: item && Number.isFinite(Number(item.stage)) ? Number(item.stage) : Math.min(2, i),
+        label: item && item.label != null ? String(item.label) : "",
+        sep: item && item.sep != null ? String(item.sep) : "·",
+        detail: item && item.detail != null ? String(item.detail) : "",
+        tag: item && item.tag != null ? String(item.tag) : ""
+      };
+    });
+  }
+
+  function mountWaitCard(card) {
+    if (!card || card.nodeType !== 1) return;
+    const stepKey = card.getAttribute("data-step-key") || "";
+    if (card.dataset.aiWaitHydrated === stepKey && typeof card.render === "function") {
+      return;
+    }
+
+    const STEPS = parseSteps(card);
+    const PILLS = parseJsonAttr(card, "data-pills", DEFAULT_PILLS).map(String);
+    const rawIdx = parseInt(card.getAttribute("data-step-index") || "0", 10);
+    const initialIdx = Number.isFinite(rawIdx) ? rawIdx : 0;
+    const titleText = (card.getAttribute("data-title") || "").trim() || "Analyse en cours";
+    const container = card.closest('[data-testid="stMarkdownContainer"]') || card.parentElement;
+    const prevKey = container && container.dataset ? (container.dataset.aiWaitLastKey || "") : "";
+    const shouldAnimate = Boolean(stepKey && stepKey !== prevKey);
+    const preservedBadge = card.querySelector(".chat-wait-badge");
+
+    let headerEl = null;
+    let pillEls = [];
+    let counterEl = null;
+    let stepEl = null;
+    let segEls = [];
+    let waveEl = null;
+
+    function buildStructure() {
+      card.setAttribute("role", "status");
+      card.setAttribute("aria-live", "polite");
+
+      headerEl = doc.createElement("div");
+      headerEl.className = "ai-wait-header";
+
+      const logoEl = createLogoSvg();
+
+      const titleWrap = doc.createElement("span");
+      titleWrap.className = "ai-wait-title";
+
+      const titleTxtEl = doc.createElement("span");
+      titleTxtEl.className = "ai-wait-title-text";
+      titleTxtEl.textContent = titleText;
+      titleWrap.appendChild(titleTxtEl);
+
+      const pipeEl = doc.createElement("span");
+      pipeEl.className = "ai-wait-pipeline";
+      const openP = doc.createElement("span");
+      openP.className = "ai-wait-pipe-paren";
+      openP.setAttribute("aria-hidden", "true");
+      openP.textContent = "(";
+      pipeEl.appendChild(openP);
+
+      pillEls = [];
+      for (let p = 0; p < PILLS.length; p += 1) {
+        if (p > 0) {
+          const arrow = doc.createElement("span");
+          arrow.className = "ai-wait-pipe-arrow";
+          arrow.setAttribute("aria-hidden", "true");
+          arrow.textContent = "→";
+          pipeEl.appendChild(arrow);
+        }
+        const pill = doc.createElement("span");
+        pill.className = "ai-wait-pill is-upcoming";
+        pill.textContent = PILLS[p];
+        pipeEl.appendChild(pill);
+        pillEls.push(pill);
+      }
+
+      const closeP = doc.createElement("span");
+      closeP.className = "ai-wait-pipe-paren";
+      closeP.setAttribute("aria-hidden", "true");
+      closeP.textContent = ")";
+      pipeEl.appendChild(closeP);
+      titleWrap.appendChild(pipeEl);
+
+      const ellipsis = doc.createElement("span");
+      ellipsis.className = "ai-wait-ellipsis";
+      ellipsis.setAttribute("aria-hidden", "true");
+      for (let e = 0; e < 3; e += 1) {
+        const dot = doc.createElement("span");
+        dot.textContent = ".";
+        ellipsis.appendChild(dot);
+      }
+      titleWrap.appendChild(ellipsis);
+
+      const rightEl = doc.createElement("div");
+      rightEl.className = "ai-wait-header-right";
+      if (preservedBadge) {
+        rightEl.appendChild(preservedBadge);
+      }
+
+      counterEl = doc.createElement("span");
+      counterEl.className = "ai-wait-counter";
+      rightEl.appendChild(counterEl);
+
+      headerEl.appendChild(logoEl);
+      headerEl.appendChild(titleWrap);
+      headerEl.appendChild(rightEl);
+
+      stepEl = doc.createElement("div");
+      stepEl.className = "ai-wait-step";
+
+      const segmentsEl = doc.createElement("div");
+      segmentsEl.className = "ai-wait-segments";
+      segmentsEl.setAttribute("aria-hidden", "true");
+      segEls = [];
+      for (let s = 0; s < 3; s += 1) {
+        const seg = doc.createElement("span");
+        seg.className = "ai-wait-seg is-upcoming";
+        segmentsEl.appendChild(seg);
+        segEls.push(seg);
+      }
+
+      waveEl = doc.createElement("div");
+      waveEl.className = "ai-wait-wave";
+      waveEl.setAttribute("aria-hidden", "true");
+      const waveBarEl = doc.createElement("div");
+      waveBarEl.className = "ai-wait-wave-bar";
+      waveEl.appendChild(waveBarEl);
+
+      card.replaceChildren(headerEl, stepEl, segmentsEl, waveEl);
+    }
+
+    function render(i, animate) {
+      const total = Math.max(1, STEPS.length);
+      const idx = Math.max(0, Math.min(total - 1, Number.isFinite(i) ? Math.floor(i) : 0));
+      const step = STEPS[idx] || { badge: "Étape 1/3", stage: 0, label: "", sep: "·", detail: "", tag: "" };
+      const doFade = animate === undefined ? true : Boolean(animate);
+
+      isMutating = true;
+      try {
+        if (!stepEl || !card.contains(stepEl)) {
+          buildStructure();
+        }
+
+        counterEl.textContent = (idx + 1) + "/" + total;
+
+        const activeSeg = Number.isFinite(step.stage)
+          ? Math.max(0, Math.min(2, step.stage))
+          : (total === 3 ? idx : Math.min(2, Math.round((idx * 2) / Math.max(1, total - 1))));
+
+        for (let p = 0; p < pillEls.length; p += 1) {
+          pillEls[p].classList.remove("is-done", "is-active", "is-upcoming");
+          if (p < activeSeg) {
+            pillEls[p].classList.add("is-done");
+            pillEls[p].textContent = "✓ " + PILLS[p];
+          } else if (p === activeSeg) {
+            pillEls[p].classList.add("is-active");
+            pillEls[p].textContent = PILLS[p];
+          } else {
+            pillEls[p].classList.add("is-upcoming");
+            pillEls[p].textContent = PILLS[p];
+          }
+        }
+
+        const nodes = [];
+        if (step.badge) {
+          const badgeEl = doc.createElement("span");
+          badgeEl.className = "ai-wait-step-pill";
+          badgeEl.textContent = step.badge;
+          nodes.push(badgeEl);
+        }
+        if (step.label) {
+          const strongEl = doc.createElement("strong");
+          strongEl.className = "ai-wait-label";
+          strongEl.textContent = step.label;
+          nodes.push(strongEl);
+        }
+        if (step.detail) {
+          if (step.label) {
+            const sepEl = doc.createElement("span");
+            sepEl.className = "ai-wait-sep";
+            sepEl.setAttribute("aria-hidden", "true");
+            sepEl.textContent = step.sep || "·";
+            nodes.push(sepEl);
+          }
+          appendDetailWithTechCodes(nodes, step.detail);
+        }
+        if (step.tag) {
+          const codeEl = doc.createElement("code");
+          codeEl.className = "ai-wait-tag";
+          codeEl.textContent = step.tag;
+          nodes.push(codeEl);
+        }
+
+        stepEl.replaceChildren.apply(stepEl, nodes);
+        stepEl.classList.remove("is-fading");
+        if (doFade) {
+          void stepEl.offsetWidth;
+          stepEl.classList.add("is-fading");
+        }
+
+        for (let s = 0; s < segEls.length; s += 1) {
+          segEls[s].classList.remove("is-done", "is-active", "is-upcoming");
+          if (s < activeSeg) {
+            segEls[s].classList.add("is-done");
+          } else if (s === activeSeg) {
+            segEls[s].classList.add("is-active");
+          } else {
+            segEls[s].classList.add("is-upcoming");
+          }
+        }
+
+        card.setAttribute("data-step-index", String(idx));
+        card.dataset.aiWaitHydrated = stepKey || String(idx);
+        if (container && container.dataset && stepKey) {
+          container.dataset.aiWaitLastKey = stepKey;
+        }
+      } finally {
+        isMutating = false;
+      }
+    }
+
+    card.STEPS = STEPS;
+    card.render = render;
+    win.__exoAiWait = { STEPS: STEPS, render: render };
+    render(initialIdx, shouldAnimate);
+  }
+
+  function scanCards() {
+    if (isMutating) return;
+    const cards = doc.querySelectorAll('.ai-wait[data-ai-wait="1"]');
+    for (let k = 0; k < cards.length; k += 1) {
+      mountWaitCard(cards[k]);
+    }
+    const descEls = doc.querySelectorAll('.ai-schema-desc-text[data-desc-text]');
+    for (let d = 0; d < descEls.length; d += 1) {
+      const el = descEls[d];
+      const txt = el.getAttribute("data-desc-text") || "";
+      if (el.dataset.descHydrated !== txt) {
+        isMutating = true;
+        try {
+          el.textContent = txt;
+          el.dataset.descHydrated = txt;
+        } finally {
+          isMutating = false;
+        }
+      }
+    }
+    const sugMarkers = doc.querySelectorAll('.assistant-followups-marker');
+    for (let s = 0; s < sugMarkers.length; s += 1) {
+      const grp = sugMarkers[s].closest('div[data-testid="stVerticalBlock"]');
+      if (grp && grp.getAttribute("role") !== "group") {
+        isMutating = true;
+        try {
+          grp.setAttribute("role", "group");
+          grp.setAttribute("aria-label", "Questions suggérées");
+        } finally {
+          isMutating = false;
+        }
+      }
+    }
+  }
+
+  scanCards();
+
+  const observer = new win.MutationObserver(function() {
+    if (isMutating) return;
+    scanCards();
+  });
+  observer.observe(doc.body, { childList: true, subtree: true });
+
+  win.__exoAiWaitCleanup = function() {
+    observer.disconnect();
+  };
+})();
+</script>
+</body>
+</html>"""

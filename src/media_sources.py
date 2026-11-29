@@ -903,6 +903,7 @@ def _parse_rag_passages(raw_result: Any) -> list[dict[str, Any]]:
                 "page": int(el.get("page", 0) or 0),
                 "score": el.get("score"),
                 "texte": str(el.get("texte", "")).strip(),
+                "url": str(el.get("url") or "").strip(),
             }
             for el in items
         ]
@@ -946,7 +947,7 @@ def extract_structured_sources(
                 meta = CORPUS_CATALOG.get(src_file) or {}
                 short = meta.get(f"short_{lang}") or meta.get("short_en") or src_file
                 title = meta.get(f"title_{lang}") or meta.get("title_en") or src_file
-                url = meta.get("url") or NASA_DOCS_URL
+                url = p.get("url") or meta.get("url") or NASA_DOCS_URL
                 key_ex = (src_file, page)
                 if key_ex not in seen_excerpts:
                     seen_excerpts.add(key_ex)

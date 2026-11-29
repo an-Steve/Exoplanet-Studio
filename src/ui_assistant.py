@@ -47,6 +47,25 @@ from theme import (
     render_cosmic_hero_html,
     render_waiting_animation_html,
 )
+from ui_actions import (
+    build_clean_markdown_export,
+    build_response_action_bar_html,
+    load_shared_response,
+    save_feedback,
+    save_shared_response,
+)
+from ui_visuals import (
+    render_ai_svg_diagram_card_html,
+    render_assistant_markdown_with_visuals,
+    render_schema_meta_block_html,
+    render_section_divider_html,
+    strip_visual_blocks_for_speech,
+)
+from web_media import (
+    search_verified_diagram,
+    search_verified_image,
+    source_is_relevant_to_question,
+)
 
 PLOTLY_CONFIG: dict = {"responsive": True, "displaylogo": False}
 SHOW_SOURCES_AND_CALCULATIONS: bool = True
@@ -252,8 +271,10 @@ def _extract_interrupt_payload(res: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _clean_text_for_speech(text: str, lang: str) -> str:
-    """Nettoie le HTML, les balises `[[...]]`, le Markdown et les symboles astronomiques pour la lecture vocale."""
-    cleaned = html.unescape(text or "")
+    """Nettoie le HTML, les blocs visuels (Mermaid/Chart), les blocs suggestions JSON / `[[...]]`, le Markdown et les symboles astronomiques pour la lecture vocale."""
+    cleaned = html.unescape(strip_visual_blocks_for_speech(text or ""))
+    cleaned = re.sub(r"```suggestions\s*[\s\S]*?```", " ", cleaned, flags=re.I)
+    cleaned = re.sub(r'\{\s*"suggestions"\s*:\s*\[[\s\S]*?\]\s*\}', " ", cleaned, flags=re.I)
     cleaned = re.sub(r"\[\[\s*.*?\s*\]\]", " ", cleaned, flags=re.S)
     cleaned = re.sub(r"<[^>]+>", " ", cleaned)
     if lang == "fr":
@@ -283,33 +304,70 @@ def _clean_text_for_speech(text: str, lang: str) -> str:
 
 _CODE_SEGMENT_RE = re.compile(r"(```[\s\S]*?```|`[^`\n]+`)")
 _NON_CODE_TAG_RE = re.compile(r"<(?=/|[a-zA-Z!?])(?!(?:/?(?:u|strong)>|https?://))", re.IGNORECASE)
+_FOLLOWUP_SUGGESTIONS_FENCE_RE = re.compile(r"```suggestions\s*([\s\S]*?)```", flags=re.I)
+_FOLLOWUP_SUGGESTIONS_JSON_RE = re.compile(r'\{\s*"suggestions"\s*:\s*\[[\s\S]*?\]\s*\}', flags=re.I)
 _FOLLOWUP_BRACKET_RE = re.compile(r"\[\[\s*(.*?)\s*\]\]", flags=re.S)
+_FOLLOWUP_FORBIDDEN_PREFIX_RE = re.compile(
+    r"^(?:tu\s+(?:aimerais|voudrais|serais|veux|souhaites|peux|savais)|"
+    r"est[- ]ce\s+que\s+tu\b|[çc]a\s+te\s+dirait\b|voudrais[- ]tu\b|aimerais[- ]tu\b|"
+    r"would\s+you\s+like\b|do\s+you\s+want\b)",
+    flags=re.I,
+)
 _MD_ESCAPE_RE = re.compile(r"([\\*_`$~\[\]])")
 
 
 def _extract_followups_from_text(text: str) -> tuple[str, list[str]]:
-    """Extrait les questions de relance `[[...]]` d'une réponse IA et retourne `(corps, relances)`."""
+    """Extrait les questions suggérées JSON (`suggestions`) ou legacy `[[...]]` et retourne `(corps, suggestions)`."""
     if not text:
         return "", []
     seen: set[str] = set()
     followups: list[str] = []
-    for m in _FOLLOWUP_BRACKET_RE.finditer(text):
-        q = re.sub(r"</?(?:u|strong|b|em|i)\b[^>]*>", "", m.group(1), flags=re.I)
+
+    def _push_candidate(raw_q: str) -> None:
+        if len(followups) >= 3:
+            return
+        q = re.sub(r"</?(?:u|strong|b|em|i)\b[^>]*>", "", str(raw_q or ""), flags=re.I)
         q = re.sub(r"\s+", " ", q).strip().strip("\"'«»“” ")
-        if not q:
-            continue
+        if not q or len(q) > 70 or _FOLLOWUP_FORBIDDEN_PREFIX_RE.match(q):
+            return
         key = re.sub(r"\W+", "", q.lower())
-        if key in seen:
-            continue
+        if not key or key in seen:
+            return
         seen.add(key)
         followups.append(q)
-        if len(followups) >= 3:
-            break
 
-    body = re.sub(r"^[ \t]*(?:[-*•🔘→]\s*|\d+[\.)]\s*)?\[\[.*?\]\][ \t]*$", "", text, flags=re.M | re.S)
+    # 1. Format JSON structuré ```suggestions\n{"suggestions": [...]}\n```
+    for m in _FOLLOWUP_SUGGESTIONS_FENCE_RE.finditer(text):
+        try:
+            payload = json.loads(m.group(1).strip())
+            if isinstance(payload, dict) and isinstance(payload.get("suggestions"), list):
+                for item in payload["suggestions"]:
+                    _push_candidate(str(item))
+        except Exception:
+            pass
+
+    # 2. JSON nu {"suggestions": [...]}
+    if len(followups) < 3:
+        for m in _FOLLOWUP_SUGGESTIONS_JSON_RE.finditer(text):
+            try:
+                payload = json.loads(m.group(0).strip())
+                if isinstance(payload, dict) and isinstance(payload.get("suggestions"), list):
+                    for item in payload["suggestions"]:
+                        _push_candidate(str(item))
+            except Exception:
+                pass
+
+    # 3. Compatibilité legacy [[...]] (filtrée contre les préfixes « Tu aimerais… »)
+    if len(followups) < 3:
+        for m in _FOLLOWUP_BRACKET_RE.finditer(text):
+            _push_candidate(m.group(1))
+
+    body = _FOLLOWUP_SUGGESTIONS_FENCE_RE.sub("", text)
+    body = _FOLLOWUP_SUGGESTIONS_JSON_RE.sub("", body)
+    body = re.sub(r"^[ \t]*(?:[-*•🔘→]\s*|\d+[\.)]\s*)?\[\[.*?\]\][ \t]*$", "", body, flags=re.M | re.S)
     body = _FOLLOWUP_BRACKET_RE.sub("", body)
     body = re.sub(
-        r"\n+(?:\*\*)?\s*(?:questions?\s+de\s+relance|pour\s+aller\s+plus\s+loin|follow[- ]?up\s+questions?)\s*:?\s*(?:\*\*)?\s*$",
+        r"\n+(?:\*\*)?\s*(?:questions?\s+(?:de\s+relance|sugg[eé]r[eé]es?)|pour\s+aller\s+plus\s+loin|follow[- ]?up\s+questions?)\s*:?\s*(?:\*\*)?\s*$",
         "",
         body.rstrip(),
         flags=re.I,
@@ -527,6 +585,101 @@ def _render_audio_player(text: str, lang: str, msg_idx: int) -> None:
     components.html(player_html, height=42, scrolling=False)
 
 
+def _render_response_action_bar(
+    *,
+    item: dict[str, Any],
+    body_text: str,
+    question: str,
+    lang: str,
+    theme: str,
+    msg_idx: int,
+    image_info: dict[str, Any] | None = None,
+    diagram_info: dict[str, Any] | None = None,
+    extra_sources: list[dict[str, Any]] | None = None,
+) -> bool:
+    """Affiche la barre d'actions complète sous la réponse (Écouter/Arrêter, Copier, Partager,
+    Régénérer, J'aime/Je n'aime pas, Exporter PDF/Markdown, Plus) et retourne True si Régénérer est cliqué."""
+    spoken = _clean_text_for_speech(body_text or "", lang)
+    speech_lang = get_speech_locale(lang)
+    clean_md = build_clean_markdown_export(
+        body_text or "",
+        question=question,
+        include_question=False,
+        extra_sources=extra_sources,
+        image_info=image_info,
+        diagram_info=diagram_info,
+        lang=lang,
+    )
+    share_id = item.get("share_id") or save_shared_response(question, clean_md, lang=lang)
+    item["share_id"] = share_id
+
+    regen_trigger_id = f"regen_{msg_idx}"
+    fb_bridge_key = f"fb_{msg_idx}"
+
+    bar_html = build_response_action_bar_html(
+        msg_idx=msg_idx,
+        question=question,
+        body_text=body_text or "",
+        spoken_text=spoken,
+        speech_lang=speech_lang,
+        theme=theme,
+        lang=lang,
+        share_id=share_id,
+        initial_feedback=item.get("feedback") if isinstance(item.get("feedback"), dict) else None,
+        image_info=image_info,
+        diagram_info=diagram_info,
+        extra_sources=extra_sources,
+        regen_trigger_id=regen_trigger_id,
+        feedback_bridge_key=fb_bridge_key,
+        audio_labels={
+            "listen": t("assistant_audio_listen", lang),
+            "pause": t("assistant_audio_pause", lang),
+            "resume": t("assistant_audio_resume", lang),
+            "playing": t("assistant_audio_playing", lang),
+            "unsupported": t("assistant_audio_unsupported", lang),
+            "stop": t("assistant_audio_stop", lang),
+        },
+    )
+    components.html(bar_html, height=48, scrolling=False)
+
+    # Pont caché (visually hidden) pour déclencher Régénérer dans Streamlit sans polluer l'interface
+    regen_clicked = False
+    with st.container():
+        st.markdown(
+            f'<div class="ai-action-bridge-marker" data-regen-bridge="{html.escape(regen_trigger_id, quote=True)}"></div>',
+            unsafe_allow_html=True,
+        )
+        if st.button("regen", key=f"hidden_regen_btn_{msg_idx}"):
+            regen_clicked = True
+
+    # Pont caché pour enregistrer le feedback anonyme côté backend (zéro donnée personnelle)
+    with st.container():
+        st.markdown(
+            f'<div class="ai-action-bridge-marker" data-fb-bridge="{html.escape(fb_bridge_key, quote=True)}"></div>',
+            unsafe_allow_html=True,
+        )
+        with st.form(f"hidden_fb_form_{msg_idx}", clear_on_submit=True, border=False):
+            raw_fb = st.text_input("fb_payload", key=f"hidden_fb_in_{msg_idx}", label_visibility="collapsed")
+            fb_submitted = st.form_submit_button("fb_send")
+            if fb_submitted and raw_fb:
+                try:
+                    fb_obj = json.loads(raw_fb)
+                    if isinstance(fb_obj, dict):
+                        rec = save_feedback(
+                            str(fb_obj.get("response_key") or share_id),
+                            str(fb_obj.get("rating") or "none"),
+                            reason=str(fb_obj.get("reason") or ""),
+                            comment=str(fb_obj.get("comment") or ""),
+                            topic=str(fb_obj.get("topic") or question[:100]),
+                        )
+                        item["feedback"] = rec
+                        _save_current_conversation()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    return regen_clicked
+
+
 def _render_figures_grid(figures_json: list[dict], theme: str, key_prefix: str) -> None:
     """Affiche une liste de figures Plotly sérialisées en JSON, adaptées au thème actif."""
     if not figures_json:
@@ -551,11 +704,176 @@ def _render_figures_grid(figures_json: list[dict], theme: str, key_prefix: str) 
             )
 
 
-def _render_media_card(media: dict[str, Any], lang: str) -> tuple[str, str] | None:
-    """Affiche une illustration astronomique pertinente avec sa légende et sa source."""
+def _render_web_or_ai_image_block(
+    question: str,
+    media: dict[str, Any] | None,
+    lang: str,
+    *,
+    source_ref_num: int | None = None,
+    meta_out: dict[str, Any] | None = None,
+) -> tuple[str, str] | None:
+    """RÈGLE 2 : affiche une vraie image sourcée (Wikimedia Commons / NASA, HTTP 200 + licence),
+    ou l'image générée en repli avec badge explicite « Image générée par IA »."""
+    topic_id = str(media.get("id") or "") if isinstance(media, dict) else ""
+    res = search_verified_image(question=question, topic_id=topic_id, lang=lang)
+    if not res or not res.get("bytes"):
+        return None
+    if meta_out is not None:
+        meta_out.update(
+            {
+                "caption": str(res.get("caption") or "").strip(),
+                "source_name": str(res.get("source_name") or "").strip(),
+                "source_url": str(res.get("source_url") or "").strip(),
+                "image_url": str(res.get("image_url") or res.get("url") or "").strip(),
+                "license": str(res.get("license") or "").strip(),
+            }
+        )
+
+    img_bytes = res["bytes"]
+    caption = str(res.get("caption") or "").strip()
+    is_gen = bool(res.get("generated"))
+    src_name = str(res.get("source_name") or "")
+    src_url = str(res.get("source_url") or "")
+    lic = str(res.get("license") or "")
+    ref_badge = f" [{source_ref_num}]" if source_ref_num and not is_gen else ""
+
+    img_col, info_col = st.columns([1.05, 1.95], gap="medium")
+    with img_col:
+        st.image(img_bytes, use_container_width=True)
+    with info_col:
+        if is_gen:
+            model_lbl = str(res.get("model_label") or "moteur graphique ExoStudio")
+            badge_txt = f"Image générée par IA ({model_lbl})"
+            st.markdown(
+                f'<div class="media-info-card">'
+                f'<div class="ai-gen-badge">{html.escape(badge_txt)}</div>'
+                f'<div class="media-info-caption">{html.escape(caption)}</div>'
+                f'<div class="media-info-credit">{html.escape(badge_txt)}</div>'
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+            return ("__generated__", "")
+
+        lic_html = f' · Licence : <span>{html.escape(lic)}</span>' if lic else ""
+        st.markdown(
+            f'<div class="media-info-card">'
+            f'<div class="media-info-tag">{html.escape(t("assistant_media_tag", lang))}</div>'
+            f'<div class="media-info-caption">{html.escape(caption)}</div>'
+            f'<div class="media-info-credit">Source : '
+            f'<a href="{html.escape(src_url, quote=True)}" target="_blank" rel="noopener noreferrer">'
+            f'{html.escape(src_name)}{html.escape(ref_badge)} ↗</a>{lic_html}</div>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        return (f"{src_name} ({lic})" if lic else src_name, src_url)
+
+
+def _render_web_or_ai_diagram_block(
+    question: str,
+    media: dict[str, Any] | None,
+    lang: str,
+    *,
+    source_ref_num: int | None = None,
+    do_render: bool = True,
+    meta_out: dict[str, Any] | None = None,
+) -> tuple[str, str] | None:
+    """RÈGLE 3 : affiche un vrai schéma pédagogique libre (Wikimedia Commons), un lien si licence non libre,
+    ou un schéma SVG étiqueté généré avec badge « Schéma généré par l'IA »."""
+    topic_id = str(media.get("id") or "") if isinstance(media, dict) else ""
+    diag = search_verified_diagram(question=question, topic_id=topic_id, lang=lang)
+    if not diag:
+        return None
+    if meta_out is not None:
+        meta_out.update(
+            {
+                "caption": str(diag.get("caption") or "").strip(),
+                "description": str(diag.get("description") or "").strip(),
+                "source_name": str(diag.get("source_name") or "").strip(),
+                "source_url": str(diag.get("source_url") or "").strip(),
+                "image_url": str(diag.get("image_url") or diag.get("url") or "").strip(),
+                "svg": str(diag.get("svg") or "").strip(),
+                "elements": list(diag.get("elements") or []),
+                "is_ai_generated": bool(diag.get("kind") == "ai_svg"),
+            }
+        )
+    if not do_render:
+        return ("__probe__", "")
+
+    kind = diag.get("kind")
+    uid_diag = f"diag_{abs(hash(question)) % 100000}"
+    if kind == "web_diagram" and diag.get("bytes"):
+        caption = str(diag.get("caption") or "")
+        desc = str(diag.get("description") or "")
+        src_name = str(diag.get("source_name") or "Wikimedia Commons")
+        src_url = str(diag.get("source_url") or "")
+        lic = str(diag.get("license") or "")
+        ref_badge = f"[{source_ref_num}]" if source_ref_num else ""
+        st.image(diag["bytes"], use_container_width=True)
+        st.markdown(
+            render_schema_meta_block_html(
+                legend=caption,
+                description=desc,
+                desc_id=f"desc-{uid_diag}",
+                source_name=src_name,
+                source_url=src_url,
+                license_name=lic,
+                source_ref=ref_badge,
+                is_ai_generated=False,
+                lang=lang,
+            ),
+            unsafe_allow_html=True,
+        )
+        return (f"{src_name} ({lic})" if lic else src_name, src_url)
+
+    if kind == "external_link" and diag.get("source_url"):
+        caption = str(diag.get("caption") or diag.get("title") or "Schéma pédagogique externe")
+        desc = str(diag.get("description") or "")
+        src_name = str(diag.get("source_name") or "Source")
+        src_url = str(diag.get("source_url") or "")
+        st.markdown(
+            render_schema_meta_block_html(
+                legend=caption,
+                description=desc,
+                desc_id=f"desc-{uid_diag}",
+                source_name=src_name,
+                source_url=src_url,
+                is_ai_generated=False,
+                lang=lang,
+            ),
+            unsafe_allow_html=True,
+        )
+        return (src_name, src_url)
+
+    if kind == "ai_svg" and diag.get("svg"):
+        badge_lbl = "AI-generated diagram" if lang == "en" else "Schéma généré par l'IA"
+        st.markdown(
+            render_ai_svg_diagram_card_html(
+                diag["svg"],
+                str(diag.get("caption") or ""),
+                description=str(diag.get("description") or ""),
+                uid=uid_diag,
+                badge_label=badge_lbl,
+                source_ref="[1]",
+                lang=lang,
+            ),
+            unsafe_allow_html=True,
+        )
+        return ("__ai_svg__", "")
+
+    return None
+
+
+def _render_media_card(
+    media: dict[str, Any] | None,
+    lang: str,
+    *,
+    source_ref_num: int | None = None,
+    strict_verified: bool = False,
+) -> tuple[str, str] | None:
+    """Affiche une illustration astronomique fiable avec légende d'une ligne et crédit (`target="_blank" rel="noopener noreferrer"`)."""
     if not media or not media.get("id"):
         return None
-    img_bytes, src_label, src_url, _is_photo = fetch_media_image(
+    img_bytes, src_label, src_url, is_photo = fetch_media_image(
         topic_id=str(media["id"]),
         wiki_en=str(media.get("wiki_en") or ""),
         wiki_fr=str(media.get("wiki_fr") or ""),
@@ -563,24 +881,24 @@ def _render_media_card(media: dict[str, Any], lang: str) -> tuple[str, str] | No
         fallback_style=str(media.get("fallback_style") or "ocean"),
         lang=lang,
     )
+    if strict_verified and not is_photo:
+        return None
     title = str(media.get(f"title_{lang}") or media.get("title_en") or media.get("title_fr") or media["id"])
     caption = str(media.get(f"caption_{lang}") or media.get("caption_en") or media.get("caption_fr") or "")
+    ref_badge = f" [{source_ref_num}]" if source_ref_num else ""
     img_col, info_col = st.columns([1.05, 1.95], gap="medium")
     with img_col:
         st.image(img_bytes, use_container_width=True)
     with info_col:
         st.markdown(
-            f"""
-<div class="media-info-card">
-  <div class="media-info-tag">{html.escape(t("assistant_media_tag", lang))}</div>
-  <div class="media-info-title">{html.escape(title)}</div>
-  <div class="media-info-caption">{html.escape(caption)}</div>
-  <div class="media-info-credit">
-    {html.escape(t("assistant_media_source", lang))} :
-    <a href="{html.escape(src_url)}" target="_blank" rel="noopener noreferrer">{html.escape(src_label)} ↗</a>
-  </div>
-</div>
-""",
+            f'<div class="media-info-card">'
+            f'<div class="media-info-tag">{html.escape(t("assistant_media_tag", lang))}</div>'
+            f'<div class="media-info-title">{html.escape(title)}</div>'
+            f'<div class="media-info-caption">{html.escape(caption)}</div>'
+            f'<div class="media-info-credit">{html.escape(t("assistant_media_source", lang))} : '
+            f'<a href="{html.escape(src_url, quote=True)}" target="_blank" rel="noopener noreferrer">'
+            f'{html.escape(src_label)}{html.escape(ref_badge)} ↗</a></div>'
+            f"</div>",
             unsafe_allow_html=True,
         )
     return src_label, src_url
@@ -597,10 +915,15 @@ def _render_sources_section(
         destination=item.get("destination"),
         lang=lang,
     )
-    badges = list(src_info.get("badges") or [])
-    if media_source:
+    badges = [
+        b
+        for b in (src_info.get("badges") or [])
+        if not item.get("question")
+        or source_is_relevant_to_question(str(item.get("question") or ""), str(b.get("label") or ""), str(b.get("url") or ""))
+    ]
+    if media_source and media_source[0] not in ("__handled__", "__generated__", "__ai_svg__"):
         m_label, m_url = media_source
-        if not any(b.get("url") == m_url for b in badges):
+        if m_url and not any(b.get("url") == m_url for b in badges):
             badges.append({"label": m_label, "url": m_url, "kind": "media"})
 
     if badges:
@@ -650,12 +973,20 @@ def _render_message_details(
     msg_idx: int,
     body_text: str | None = None,
     followups: list[str] | None = None,
-) -> tuple[str | None, Any]:
-    """Affiche l'illustration, les figures, les boutons de relance cliquables, le lecteur audio et les sources."""
-    # Illustration astronomique pertinente (si la question/réponse porte sur un objet céleste et sans dashboard)
+    inline_media_source: tuple[str, str] | None = None,
+    question: str = "",
+    image_info: dict[str, Any] | None = None,
+    diagram_info: dict[str, Any] | None = None,
+) -> tuple[str | None, Any, bool]:
+    """Affiche l'illustration, les figures, les suggestions, la barre d'actions complète et les sources."""
+    # Illustration astronomique pertinente (si non déjà rendue dans la section 2 IMAGE)
     figures_json = item.get("figures") or []
-    media_source: tuple[str, str] | None = None
-    if item.get("media") and not figures_json:
+    media_source: tuple[str, str] | None = (
+        None
+        if inline_media_source and inline_media_source[0] == "__handled__"
+        else inline_media_source
+    )
+    if inline_media_source is None and item.get("media") and not figures_json:
         media_source = _render_media_card(item["media"], lang=lang)
 
     # Figures et dashboard HTML exporté
@@ -679,14 +1010,16 @@ def _render_message_details(
         with prev_col:
             st.caption(f"HTML : `{dashboard_path}`")
 
-    # Boutons de relance cliquables (uniquement affichés sous la dernière réponse de l'assistant)
+    # Boutons de questions suggérées (« POUR ALLER PLUS LOIN », affichés sous la dernière réponse)
     clicked_followup: str | None = None
     followup_holder = None
     if followups:
         followup_holder = st.empty()
         with followup_holder.container():
             st.markdown('<div class="assistant-followups-marker"></div>', unsafe_allow_html=True)
-            for f_idx, fq in enumerate(followups):
+            further_label = "Further reading" if lang == "en" else "Pour aller plus loin"
+            st.markdown(render_section_divider_html(further_label), unsafe_allow_html=True)
+            for f_idx, fq in enumerate(followups[:3]):
                 if st.button(
                     _escape_button_markdown(fq),
                     key=f"followup_btn_{msg_idx}_{f_idx}",
@@ -694,10 +1027,15 @@ def _render_message_details(
                 ):
                     clicked_followup = fq
 
-    _render_audio_player(
-        body_text if body_text is not None else item.get("content", ""),
+    regen_requested = _render_response_action_bar(
+        item=item,
+        body_text=body_text if body_text is not None else item.get("content", ""),
+        question=question or str(item.get("question") or ""),
         lang=lang,
+        theme=theme,
         msg_idx=msg_idx,
+        image_info=image_info,
+        diagram_info=diagram_info,
     )
 
     if SHOW_SOURCES_AND_CALCULATIONS:
@@ -738,7 +1076,7 @@ def _render_message_details(
                 for ligne in item["journal"]:
                     st.markdown(f"- {ligne}")
 
-    return clicked_followup, followup_holder
+    return clicked_followup, followup_holder, regen_requested
 
 
 def _render_human_validation_panel(lang: str, theme: str) -> None:
@@ -828,7 +1166,12 @@ def _render_human_validation_panel(lang: str, theme: str) -> None:
             _resume_graph(remarque.strip(), lang=lang, user_msg_idx=user_idx)
 
 
-def _handle_graph_result(res: dict[str, Any], lang: str, question: str = "") -> None:
+def _handle_graph_result(
+    res: dict[str, Any],
+    lang: str,
+    question: str = "",
+    replace_idx: int | None = None,
+) -> None:
     """Met à jour l'état UI à partir du résultat d'une exécution ou reprise du StateGraph."""
     st.session_state.dernier_etat = {
         "destination": res.get("destination"),
@@ -861,22 +1204,29 @@ def _handle_graph_result(res: dict[str, Any], lang: str, question: str = "") -> 
         "",
     )
     media = detect_relevant_media(question=q_ref, answer=body_ai, has_figures=bool(figs))
-    st.session_state.historique_ui.append(
-        {
-            "role": "assistant",
-            "content": texte_ai,
-            "followups": followups_ai,
-            "destination": res.get("destination"),
-            "raisonnement_routeur": res.get("raisonnement_routeur"),
-            "trace_outils": res.get("trace_outils") or [],
-            "recommandation": res.get("recommandation"),
-            "figures": figs,
-            "code": res.get("code", ""),
-            "journal": res.get("journal") or [],
-            "dashboard": res.get("dashboard"),
-            "media": media,
-        }
-    )
+    new_entry = {
+        "role": "assistant",
+        "question": q_ref,
+        "content": texte_ai,
+        "followups": followups_ai,
+        "destination": res.get("destination"),
+        "raisonnement_routeur": res.get("raisonnement_routeur"),
+        "trace_outils": res.get("trace_outils") or [],
+        "recommandation": res.get("recommandation"),
+        "figures": figs,
+        "code": res.get("code", ""),
+        "journal": res.get("journal") or [],
+        "dashboard": res.get("dashboard"),
+        "media": media,
+    }
+    if (
+        replace_idx is not None
+        and 0 <= replace_idx < len(st.session_state.historique_ui)
+        and st.session_state.historique_ui[replace_idx].get("role") == "assistant"
+    ):
+        st.session_state.historique_ui[replace_idx] = new_entry
+    else:
+        st.session_state.historique_ui.append(new_entry)
     _save_current_conversation()
 
 
@@ -996,41 +1346,46 @@ def _invoke_graph(
     lang: str,
     timestamp: str | None = None,
     user_msg_idx: int | None = None,
+    replace_idx: int | None = None,
 ) -> None:
-    """Envoie la question au StateGraph LangGraph avec chronomètre temps réel et animation d'attente."""
+    """Envoie la question au StateGraph LangGraph avec chronomètre temps réel et animation d'attente.
+    Si `replace_idx` est fourni (action Régénérer), remplace la réponse existante en place."""
     cfg = {"configurable": {"thread_id": st.session_state.thread_id}}
     t0 = time.perf_counter()
 
-    with st.chat_message("user", avatar=get_user_avatar_image(64)):
-        user_msg_placeholder = st.empty()
-        user_msg_placeholder.markdown(
-            _render_user_message_html(
-                question,
-                lang=lang,
-                timestamp=timestamp,
-                wait_time_s=0.0,
-                running=True,
-                failed=False,
-            ),
-            unsafe_allow_html=True,
-        )
+    user_msg_placeholder = None
+    if replace_idx is None:
+        with st.chat_message("user", avatar=get_user_avatar_image(64)):
+            user_msg_placeholder = st.empty()
+            user_msg_placeholder.markdown(
+                _render_user_message_html(
+                    question,
+                    lang=lang,
+                    timestamp=timestamp,
+                    wait_time_s=0.0,
+                    running=True,
+                    failed=False,
+                ),
+                unsafe_allow_html=True,
+            )
 
     def _update_timer(elapsed_s: float) -> None:
-        user_msg_placeholder.markdown(
-            _render_user_message_html(
-                question,
-                lang=lang,
-                timestamp=timestamp,
-                wait_time_s=elapsed_s,
-                running=True,
-                failed=False,
-            ),
-            unsafe_allow_html=True,
-        )
+        if user_msg_placeholder is not None:
+            user_msg_placeholder.markdown(
+                _render_user_message_html(
+                    question,
+                    lang=lang,
+                    timestamp=timestamp,
+                    wait_time_s=elapsed_s,
+                    running=True,
+                    failed=False,
+                ),
+                unsafe_allow_html=True,
+            )
 
     wait_placeholder = st.empty()
     wait_placeholder.markdown(
-        render_waiting_animation_html(t("wait_anim_title", lang), t("wait_anim_sub", lang)),
+        render_waiting_animation_html(t("tx_title_query", lang), t("tx_step_init", lang)),
         unsafe_allow_html=True,
     )
 
@@ -1042,50 +1397,55 @@ def _invoke_graph(
                 status_box=status_box,
                 lang=lang,
                 wait_placeholder=wait_placeholder,
-                wait_title=t("wait_anim_title", lang),
-                on_tick=_update_timer,
+                wait_title=t("tx_title_query", lang),
+                on_tick=_update_timer if user_msg_placeholder is not None else None,
                 start_time=t0,
             )
             elapsed_final = time.perf_counter() - t0
-            user_msg_placeholder.markdown(
-                _render_user_message_html(
-                    question,
-                    lang=lang,
-                    timestamp=timestamp,
-                    wait_time_s=elapsed_final,
-                    running=False,
-                    failed=False,
-                ),
-                unsafe_allow_html=True,
-            )
+            if user_msg_placeholder is not None:
+                user_msg_placeholder.markdown(
+                    _render_user_message_html(
+                        question,
+                        lang=lang,
+                        timestamp=timestamp,
+                        wait_time_s=elapsed_final,
+                        running=False,
+                        failed=False,
+                    ),
+                    unsafe_allow_html=True,
+                )
             _store_user_wait_time(user_msg_idx, elapsed_final, failed=False)
             wait_placeholder.empty()
             status_box.update(label=t("tx_step_3_done", lang), state="complete", expanded=False)
-            _handle_graph_result(res, lang=lang, question=question)
+            _handle_graph_result(res, lang=lang, question=question, replace_idx=replace_idx)
             _save_current_conversation()
         except Exception as exc:  # noqa: BLE001
             elapsed_final = time.perf_counter() - t0
-            user_msg_placeholder.markdown(
-                _render_user_message_html(
-                    question,
-                    lang=lang,
-                    timestamp=timestamp,
-                    wait_time_s=elapsed_final,
-                    running=False,
-                    failed=True,
-                ),
-                unsafe_allow_html=True,
-            )
+            if user_msg_placeholder is not None:
+                user_msg_placeholder.markdown(
+                    _render_user_message_html(
+                        question,
+                        lang=lang,
+                        timestamp=timestamp,
+                        wait_time_s=elapsed_final,
+                        running=False,
+                        failed=True,
+                    ),
+                    unsafe_allow_html=True,
+                )
             _store_user_wait_time(user_msg_idx, elapsed_final, failed=True)
             wait_placeholder.empty()
             status_box.update(label=str(exc), state="error", expanded=True)
             st.session_state.interruption = None
-            st.session_state.historique_ui.append(
-                {
-                    "role": "assistant",
-                    "content": t("assistant_graph_error", lang, error=str(exc)),
-                }
-            )
+            err_entry = {
+                "role": "assistant",
+                "question": question,
+                "content": t("assistant_graph_error", lang, error=str(exc)),
+            }
+            if replace_idx is not None and 0 <= replace_idx < len(st.session_state.historique_ui):
+                st.session_state.historique_ui[replace_idx] = err_entry
+            else:
+                st.session_state.historique_ui.append(err_entry)
             _save_current_conversation()
     st.rerun()
 
@@ -1223,6 +1583,28 @@ def render_assistant(df: pd.DataFrame, dataset_meta: dict) -> None:
         with st.expander(t("assistant_memory_summary_expander", lang), expanded=False):
             st.markdown(resume_conv)
 
+    # Aperçu lecture seule si l'utilisateur ouvre un lien partagé (?shared=<id>), sans exposer l'historique privé
+    shared_id = ""
+    try:
+        qp = st.query_params.get("shared")
+        shared_id = str(qp[0] if isinstance(qp, list) and qp else (qp or "")).strip()
+    except Exception:  # noqa: BLE001
+        shared_id = ""
+    if shared_id:
+        shared_rec = load_shared_response(shared_id)
+        if shared_rec:
+            with st.container(border=True):
+                st.caption("Réponse partagée (lecture seule)" if lang != "en" else "Shared answer (read-only)")
+                if shared_rec.get("question"):
+                    st.markdown(f"### {shared_rec['question']}")
+                st.markdown(_sanitize_assistant_markdown(shared_rec.get("markdown") or ""), unsafe_allow_html=True)
+                if st.button("Fermer l'aperçu partagé" if lang != "en" else "Close shared preview", key="btn_close_shared"):
+                    try:
+                        del st.query_params["shared"]
+                    except Exception:  # noqa: BLE001
+                        pass
+                    st.rerun()
+
     # Historique de la conversation (avatars personnalisés : logo de l'onglet pour l'assistant)
     assistant_avatar = get_app_logo_image(64)
     user_avatar = get_user_avatar_image(64)
@@ -1230,26 +1612,66 @@ def render_assistant(df: pd.DataFrame, dataset_meta: dict) -> None:
     last_idx = len(st.session_state.historique_ui) - 1
     clicked_followup: str | None = None
     followup_placeholder = None
+    regen_target: tuple[int, str] | None = None
 
     for idx, item in enumerate(st.session_state.historique_ui):
         avatar_img = assistant_avatar if item["role"] == "assistant" else user_avatar
         with st.chat_message(item["role"], avatar=avatar_img):
             if item["role"] == "assistant":
                 body_text, followups = _split_assistant_content(item)
-                st.markdown(_sanitize_assistant_markdown(body_text), unsafe_allow_html=True)
+                q_item = str(item.get("question") or "")
+                if not q_item and idx > 0 and st.session_state.historique_ui[idx - 1].get("role") == "user":
+                    q_item = str(st.session_state.historique_ui[idx - 1].get("content") or "")
+                has_figs = bool(item.get("figures") or [])
+                img_meta: dict[str, Any] = {}
+                diag_meta: dict[str, Any] = {}
+                inline_media_cb = (
+                    (
+                        lambda ref_num, q=q_item, m=item.get("media"), mo=img_meta: _render_web_or_ai_image_block(
+                            q, m, lang=lang, source_ref_num=ref_num, meta_out=mo
+                        )
+                    )
+                    if not has_figs
+                    else None
+                )
+                inline_diag_cb = (
+                    (
+                        lambda ref_num, do_render=True, q=q_item, m=item.get("media"), mo=diag_meta: _render_web_or_ai_diagram_block(
+                            q, m, lang=lang, source_ref_num=ref_num, do_render=do_render, meta_out=mo
+                        )
+                    )
+                    if not has_figs
+                    else None
+                )
+                _, inline_media_src = render_assistant_markdown_with_visuals(
+                    body_text,
+                    sanitize_fn=_sanitize_assistant_markdown,
+                    theme=theme,
+                    lang=lang,
+                    msg_idx=idx,
+                    inline_media_renderer=inline_media_cb,
+                    inline_diagram_renderer=inline_diag_cb,
+                    question=q_item,
+                )
                 is_latest_assistant = (idx == last_idx) and not has_interruption
-                chosen, fp_holder = _render_message_details(
+                chosen, fp_holder, regen_req = _render_message_details(
                     item,
                     lang=lang,
                     theme=theme,
                     msg_idx=idx,
                     body_text=body_text,
                     followups=followups if is_latest_assistant else [],
+                    inline_media_source=inline_media_src,
+                    question=q_item,
+                    image_info=img_meta or None,
+                    diagram_info=diag_meta or None,
                 )
                 if chosen:
                     clicked_followup = chosen
                 if fp_holder is not None:
                     followup_placeholder = fp_holder
+                if regen_req and q_item:
+                    regen_target = (idx, q_item)
             else:
                 st.markdown(
                     _render_user_message_html(
@@ -1306,6 +1728,14 @@ def render_assistant(df: pd.DataFrame, dataset_meta: dict) -> None:
                         key=f"quick_prompt_{col_idx}",
                     ):
                         clicked_prompt = prompt_text
+
+    if regen_target is not None:
+        regen_idx, regen_q = regen_target
+        quick_placeholder.empty()
+        if followup_placeholder is not None:
+            followup_placeholder.empty()
+        _invoke_graph(regen_q, lang=lang, replace_idx=regen_idx)
+        return
 
     question_pre = st.session_state.pop("question_preremplie", None)
     question = clicked_followup or clicked_prompt or question_pre or (question_saisie if submitted else None)

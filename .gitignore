@@ -25,6 +25,8 @@ __pycache__/
 # Index vectoriel ChromaDB, caches Parquet et exports générés
 chroma_db/
 data/*.parquet
+data/shared_responses.json
+data/feedback_log.json
 exports/
 *.sqlite3
 *.bin
