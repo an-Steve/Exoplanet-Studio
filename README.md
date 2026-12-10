@@ -81,10 +81,12 @@ Ouvrez votre navigateur sur `http://localhost:8509` (ou le port affiché).  Le t
 
 ### Dataset & fichier CSV
 
-Le fichier CSV est déjà inclus dans le dépôt ([`data/exoplanets.csv`](data/exoplanets.csv)). Vous pouvez également le consulter ou le retélécharger directement depuis la source officielle NASA Exoplanet Archive (table `pscomppars`) :
+Le fichier CSV est déjà inclus dans le dépôt ([`data/exoplanets.csv`](data/exoplanets.csv)). Vous pouvez également consulter la page source officielle où ces données ont été extraites ou retélécharger le CSV directement depuis le **NASA Exoplanet Archive** (table `pscomppars`) :
 
+- **Page source du dataset (table interactive NASA `pscomppars`) :** [NASA Exoplanet Archive — Table `PSCompPars`](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars)
+- **Documentation officielle des colonnes :** [API PS Columns (NASA)](https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html)
 - **Fichier CSV du dépôt :** [`data/exoplanets.csv`](data/exoplanets.csv) ([lien direct GitHub](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv))
-- **Source officielle NASA (téléchargement CSV direct via API TAP) :** [NASA Exoplanet Archive — `pscomppars` CSV](https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,hostname,sy_snum,sy_pnum,discoverymethod,disc_year,disc_locale,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_bmassprov,pl_orbeccen,pl_insol,pl_eqt,st_spectype,st_teff,st_rad,st_mass,st_met,st_logg,sy_dist,sy_vmag+from+pscomppars&format=csv)
+- **Téléchargement CSV direct (API TAP NASA) :** [NASA Exoplanet Archive — `pscomppars` CSV](https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,hostname,sy_snum,sy_pnum,discoverymethod,disc_year,disc_locale,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_bmassprov,pl_orbeccen,pl_insol,pl_eqt,st_spectype,st_teff,st_rad,st_mass,st_met,st_logg,sy_dist,sy_vmag+from+pscomppars&format=csv)
 - **Portail officiel :** [exoplanetarchive.ipac.caltech.edu](https://exoplanetarchive.ipac.caltech.edu/)
 
 ```powershell
@@ -124,6 +126,66 @@ flowchart TD
     A --> END
     EXP --> END
 ```
+
+### Composants principaux
+
+| Composant | Fichier | Rôle |
+| --- | --- | --- |
+| **Serveur MCP (`stdio`)** | [`src/mcp_server.py`](src/mcp_server.py) | Expose les 4 outils (`resumer_dataset`, `statistiques`, `filtrer_et_compter`, `chercher_documentation`) avec arguments bornés et erreurs lisibles. |
+| **RAG & Embeddings** | [`src/rag.py`](src/rag.py) | Extraction PDF/TXT (68 pages), découpage (`900` car. / `180` de recouvrement), indexation ChromaDB (`ONNXMiniLM_L6_V2`) + rappel lexical hybride. |
+| **Pipeline DataViz autonome** | [`src/viz_pipeline.py`](src/viz_pipeline.py) | Appelable seul (`pipeline(df, demande)`). Résumé compact → recommandation JSON (CoT) → code Plotly → exécution isolée (AST + builtins restreints) → réparation (≤ 3 essais) → export HTML multi-figures. |
+| **Graphe LangGraph** | [`src/graph.py`](src/graph.py) | `StateGraph` avec checkpointer `InMemorySaver` (`thread_id`), résumé automatique > 8 messages, routeur Pydantic `Route`, agents ReAct bornés (`recursion_limit`) et validation humaine `interrupt` / `Command(resume=...)`. |
+| **Interface Streamlit** | [`src/app.py`](src/app.py) | Application multi-pages (Accueil, Assistant IA, Explorateur visuel WebGL, Informations sur le dataset, Archives NASA) avec thèmes sombre/clair et i18n (FR / EN / தமிழ்). |
+
+### Structure du dépôt
+
+```text
+Exoplanet-Studio/
+├── src/
+│   ├── app.py                  Point d'entrée Streamlit & navigation
+│   ├── graph.py                StateGraph LangGraph, routeur, mémoire, interrupt
+│   ├── mcp_server.py           Serveur MCP stdio (4 outils bornés)
+│   ├── rag.py                  Indexation et recherche hybride ChromaDB
+│   ├── viz_pipeline.py         Pipeline DataViz autonome + exécution isolée
+│   ├── data_loader.py          Chargement optimisé CSV/Parquet + cache Streamlit
+│   ├── ui_assistant.py         Interface conversationnelle & validation humaine (HITL)
+│   ├── ui_explorer.py          Explorateur visuel (12 graphiques WebGL + wizard)
+│   ├── ui_about.py             Page Informations sur le dataset & conformité
+│   ├── ui_archives.py          Médiathèque NASA (recherche, import, miniatures)
+│   ├── llm.py / sortie.py      Configuration LLM & sortie structurée robuste
+│   └── check_setup.py          Vérification de l'environnement et du LLM
+├── data/
+│   ├── exoplanets.csv          Catalogue NASA pscomppars (6 473 exoplanètes)
+│   └── corpus/                 Corpus documentaire (68 pages, 4 sources)
+├── chroma_db/                  Base vectorielle ChromaDB pré-indexée
+├── scenarios/
+│   └── run_scenarios.py        Script reproductible des 5 scénarios (S1–S5)
+├── tests/
+│   └── test_projet.py          18 tests unitaires déterministes (sans appel LLM)
+├── docs/                       Cahier des charges, architecture, captures UI
+├── fiche_choix_donnees.md      Fiche de validation du dataset et du corpus
+├── rapport.md                  Rapport de synthèse (DataViz + Agentic AI)
+└── requirements.txt            Dépendances Python
+```
+
+### Commandes utiles
+
+```powershell
+# Vérifier l'installation et la connexion au LLM
+python src\check_setup.py
+
+# Ré-indexer le corpus documentaire dans chroma_db/
+python src\rag.py
+
+# Générer les traces des 5 scénarios de démonstration (S1 à S5)
+python scenarios\run_scenarios.py
+```
+
+### Documentation & livrables
+
+- [Fiche de choix des données](fiche_choix_donnees.md) — domaine, sources, justification et 3 questions types.
+- [Rapport du projet](rapport.md) — analyse DataViz (pipeline, classique vs LLM, limites) et Agentic AI (graphe, workflow vs agent, MCP, RAG).
+- [Documentation pédagogique](docs/01_cahier_des_charges.md) — cahier des charges, architecture et grille d'évaluation.
 
 ---
 

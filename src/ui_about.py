@@ -25,6 +25,8 @@ from theme import get_theme, render_cosmic_hero_html, render_metric_card_html
 from ui_archives import render_archives_section
 
 NASA_ARCHIVE_URL = "https://exoplanetarchive.ipac.caltech.edu/"
+# Page interactive officielle de la table pscomppars d'où provient data/exoplanets.csv
+NASA_TABLE_PAGE_URL = "https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars"
 NASA_DOCS_URL = "https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html"
 NASA_TAP_CSV_URL = (
     "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?"
@@ -332,6 +334,8 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
     st.divider()
 
     # 1bis. Conformité technique (Code & Données)
+    # Vérification dynamique des artefacts locaux (base vectorielle ChromaDB et fiche de choix)
+    # afin que l'utilisateur voie en un coup d'œil l'état réel de préparation du projet.
     root_dir = Path(__file__).resolve().parent.parent
     chroma_ok = (root_dir / "chroma_db" / "chroma.sqlite3").exists()
     fiche_ok = (root_dir / "fiche_choix_donnees.md").exists()
@@ -405,7 +409,8 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
     <strong>{"Licence :" if is_fr else "License:"}</strong> NASA Open Data (Public Domain)
   </p>
   <div class="sources-strip">
-    <a class="source-chip data" href="{html.escape(github_csv_url)}" target="_blank" rel="noopener noreferrer">{"Voir data/exoplanets.csv (GitHub)" if is_fr else "View data/exoplanets.csv (GitHub)"} ↗</a>
+    <a class="source-chip data" href="{html.escape(NASA_TABLE_PAGE_URL)}" target="_blank" rel="noopener noreferrer">{"Page source NASA (Table pscomppars)" if is_fr else "NASA Source Page (pscomppars Table)"} ↗</a>
+    <a class="source-chip" href="{html.escape(github_csv_url)}" target="_blank" rel="noopener noreferrer">{"Voir data/exoplanets.csv (GitHub)" if is_fr else "View data/exoplanets.csv (GitHub)"} ↗</a>
     <a class="source-chip" href="{html.escape(NASA_TAP_CSV_URL)}" target="_blank" rel="noopener noreferrer">{"Télécharger CSV (API TAP NASA)" if is_fr else "Download CSV (NASA TAP API)"} ↗</a>
     <a class="source-chip" href="{html.escape(NASA_ARCHIVE_URL)}" target="_blank" rel="noopener noreferrer">{"Portail NASA Exoplanet Archive" if is_fr else "NASA Exoplanet Archive Portal"} ↗</a>
   </div>
@@ -433,8 +438,8 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
             unsafe_allow_html=True,
         )
 
-    # Boutons d'accès direct et téléchargement local
-    b_dl, b_tap, b_gh, b_repo = st.columns(4, gap="small")
+    # Boutons d'accès direct et téléchargement local (CSV local, API TAP, page source NASA, dépôt GitHub)
+    b_dl, b_tap, b_src, b_repo = st.columns(4, gap="small")
     with b_dl:
         if csv_path.exists():
             st.download_button(
@@ -454,11 +459,11 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
             icon=":material/cloud_download:",
             use_container_width=True,
         )
-    with b_gh:
+    with b_src:
         st.link_button(
-            "Ouvrir CSV sur GitHub" if is_fr else "Open CSV on GitHub",
-            github_csv_url,
-            icon=":material/open_in_new:",
+            "Page source NASA (Table)" if is_fr else "NASA Source Table Page",
+            NASA_TABLE_PAGE_URL,
+            icon=":material/table_view:",
             use_container_width=True,
         )
     with b_repo:
