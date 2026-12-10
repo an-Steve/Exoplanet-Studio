@@ -1,71 +1,124 @@
+![Logo Université Paris 8](docs/images/logo_paris8.svg)
+
 # Rapport de projet — Analyste de données augmenté (*Exoplanet Studio*)
 
-**Étudiant :** ANTON NELCON Steve · **Formation :** Master 2 I2A (Université Paris 8)  
+**Étudiant :** ANTON NELCON Steve · **Formation :** Master 2 I2A — Université Paris 8  
+**Cours :** *Agentic DataViz* & *Agentic AI* (Enseignant : Pr Mehdi Ammi — Laboratoire LIASD, EA 4383)  
 **Domaine :** Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*, table `pscomppars`)  
 **Dépôt GitHub :** [github.com/an-Steve/Exoplanet-Studio](https://github.com/an-Steve/Exoplanet-Studio)  
 **Sources :** [Table `PSCompPars` (NASA)](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars) · [`data/exoplanets.csv`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv) · [Fiche de choix des données](fiche_choix_donnees.md)
 
 ---
 
-## 1. Présentation générale & Guide complet de l'interface
+## Sommaire
 
-**Exoplanet Studio** est une plateforme Streamlit multi-pages qui associe un assistant conversationnel agentique (LangGraph + serveur MCP `stdio` + RAG ChromaDB), un pipeline de datavisualisation autonome (Plotly en exécution isolée avec boucle de réparation) et un explorateur visuel interactif WebGL sur les **6 473 exoplanètes confirmées** du catalogue NASA `pscomppars`.
-
-### 1.1 Barre latérale, préférences et personnalisation (`src/app.py`, `src/theme.py`, `src/i18n.py`)
-
-La barre latérale gauche donne accès à l'ensemble des pages et des réglages persistants de l'application :
-
-* **Navigation principale :** *Accueil*, *Assistant IA*, *Explorateur visuel*, *Informations sur le dataset* (et accès direct aux *Archives NASA*).
-* **Préférences de langues (`src/i18n.py`) :** bascule instantanée entre **Français (FR)**, **Anglais (EN)** et **Tamoul (தமிழ்)** sur plus de 470 clés d'interface, avec adaptation automatique de la langue des réponses de l'IA et des graphiques générés.
-* **Mode sombre et mode clair (`src/theme.py`) :** thème sombre cosmique par défaut et mode clair haute lisibilité, tous deux conformes aux exigences de contraste **WCAG 2.1 ($\ge 4{,}5:1$)**.
-* **Sélecteur multi-modèles IA (`src/llm.py`, `src/app.py`, `src/ui_assistant.py`) :** modèle **Ollama** configuré par défaut sur **`llama3.2:latest`** (3B, rapide en local), avec bascule à chaud dans la barre latérale ou dans l'Assistant IA entre les modèles locaux détectés (`llama3.2:latest`, `qwen2.5:1.5b`, `llama3.2:1b`, `gemma4:e2b`, `qwen3:8b`). Tout changement réinitialise le cache du graphe (`_get_compiled_graph.clear()`) sans redémarrer l'application.
-* **Infos personnelles & changement de skin / avatar (`src/app.py`) :** carte profil en bas de la barre latérale affichant l'identité de l'utilisateur et un bouton **`+`** ouvrant un panneau flottant de **9 avatars / skins cosmiques** (avec persistance `localStorage`, navigation clavier et ergonomie mobile 44 px).
-* **Livrables en pied de page (`src/app.py`) :** barre de 4 boutons de téléchargement direct présente en bas de chaque page : `Fiche de choix (PDF)`, `Fiche de choix (MD)`, `Rapport (PDF)` et `Rapport (MD)`.
+1. [Cadre, Introduction et Objectifs du projet](#1-cadre-introduction-et-objectifs-du-projet)
+2. [Données et Corpus documentaire utilisé](#2-données-et-corpus-documentaire-utilisé)
+3. [Modèles IA configurés et stratégie multi-modèles](#3-modèles-ia-configurés-et-stratégie-multi-modèles)
+4. [Guide complet de l'interface utilisateur (avec captures)](#4-guide-complet-de-linterface-utilisateur)
+5. [Partie Agentic DataViz — Pipeline autonome et sécurité](#5-partie-agentic-dataviz)
+6. [Partie Agentic AI — Graphe LangGraph, MCP, RAG et Mémoire](#6-partie-agentic-ai)
+7. [Tests déterministes et Vérification](#7-tests-déterministes-et-vérification)
+8. [Conclusion et Perspectives](#8-conclusion-et-perspectives)
 
 ---
 
-### 1.2 Catégorie 1 — Accueil (`src/ui_home.py`)
+## 1. Cadre, Introduction et Objectifs du projet
 
-La page **Accueil** présente le projet, les indicateurs clés du catalogue (nombre d'exoplanètes confirmées, variables, méthodes de détection, période couverte) et des cartes d'accès rapide vers l'Assistant IA, l'Explorateur visuel et la page Informations sur le dataset.
+### 1.1 Cadre du projet
+
+Ce projet s'inscrit dans le cadre du **Master 2 I2A (Université Paris 8)** et fait l'objet d'une double évaluation (**Agentic DataViz** et **Agentic AI**). Il impose de concevoir un assistant analytique complet reposant sur un **serveur MCP unique (`stdio`)**, un **graphe LangGraph** avec routeur Pydantic, agent RAG, agent ReAct d'analyse, validation humaine (`interrupt`) et mémoire par `thread_id`, ainsi qu'un **pipeline de visualisation autonome** capable de générer, réparer et exporter un dashboard HTML multi-figures en exécution isolée.
+
+### 1.2 Introduction
+
+L'exploration de catalogues astrophysiques comme le *NASA Exoplanet Archive* (`pscomppars`, **6 473 exoplanètes confirmées** et **24 variables** physiques et observationnelles) combine trois besoins distincts : comprendre la signification physique des colonnes et les biais instrumentaux (*Transit*, *Vitesses Radiales*, *Microlentille*), calculer des statistiques exactes sur les données, et produire des visualisations scientifiques lisibles (échelles logarithmiques, unités physiques, gestion des valeurs manquantes). **Exoplanet Studio** unifie ces trois dimensions dans une plateforme interactive augmentée par IA.
+
+### 1.3 Objectifs du projet
+
+* **Fiabilité documentaire (RAG sourcé) :** répondre aux questions conceptuelles et méthodologiques en s'appuyant sur un corpus scientifique de **68 pages**, avec citations exactes `(fichier, page)` et refus honnête hors corpus.
+* **Exactitude numérique (zéro hallucination) :** interdire tout chiffre inventé grâce à un agent ReAct contraint par *system prompt* d'utiliser exclusivement les outils MCP (`resumer_dataset`, `statistiques`, `filtrer_et_compter`).
+* **Datavisualisation autonome et sûre :** concevoir un pipeline appelable seul (`pipeline(df, demande)`) produisant une recommandation JSON *chain-of-thought*, du code Plotly exécuté dans un espace restreint (AST + liste blanche), une boucle de réparation bornée à 3 essais et un contrôle humain avant export HTML.
+* **Ergonomie et performance locale :** offrir une interface Streamlit multilingue (FR / EN / தமிழ்), sombre/clair (WCAG 2.1 $\ge 4{,}5:1$), dotée d'un **sélecteur multi-modèles Ollama** permettant de privilégier la rapidité (`llama3.2:latest`) ou la précision maximale (`qwen3:8b`).
+
+---
+
+## 2. Données et Corpus documentaire utilisé
+
+### 2.1 Dataset tabulaire (`data/exoplanets.csv`)
+
+* **Source officielle :** [NASA Exoplanet Archive — Table interactive `PSCompPars`](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars) · [API TAP CSV direct](https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,hostname,sy_snum,sy_pnum,discoverymethod,disc_year,disc_locale,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_bmassprov,pl_orbeccen,pl_insol,pl_eqt,st_spectype,st_teff,st_rad,st_mass,st_met,st_logg,sy_dist,sy_vmag+from+pscomppars&format=csv) · [Fichier CSV GitHub](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv)
+* **Dimensions & conformité :** **6 473 lignes** ($\ge 1\,000$), **17 colonnes numériques** ($\ge 3$), **7 colonnes catégorielles** ($\ge 2$), licence **NASA Open Data** (Domaine public).
+
+### 2.2 Tableau des corpus utilisés (`data/corpus/` · 68 pages)
+
+Le corpus complet est hébergé dans [`data/corpus/`](https://github.com/an-Steve/Exoplanet-Studio/tree/main/data/corpus) et indexé dans `chroma_db/` (324 morceaux).
+
+| # | Fichier dans `data/corpus/` | Contenu & Rôle dans le RAG | Source officielle & Lien | Pages |
+| --- | --- | --- | --- | --- |
+| 1 | `01_dictionnaire_nasa_exoplanets.txt` | Dictionnaire bilingue FR/EN des 24 colonnes `pscomppars`, unités physiques et biais observationnels | [NASA API PS Columns](https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html) | 5 |
+| 2 | `02_akeson_2013_nasa_exoplanet_archive.pdf` | Akeson et al. (2013) — *The NASA Exoplanet Archive: Data and Tools for Exoplanet Research* | [arXiv:1307.2944](https://arxiv.org/abs/1307.2944) | 23 |
+| 3 | `03_fulton_2017_radius_gap.pdf` | Fulton et al. (2017) — *The California-Kepler Survey. III. A Gap in the Radius Distribution of Small Planets* (*Radius Valley*) | [arXiv:1703.10375](https://arxiv.org/abs/1703.10375) | 22 |
+| 4 | `04_christiansen_2025_nasa_exoplanet_archive.pdf` | Christiansen et al. (2025) — *The NASA Exoplanet Archive and ExoFOP: Data, Tools, and Usage* | [arXiv:2506.03299](https://arxiv.org/abs/2506.03299) | 18 |
+| **Total** | **4 documents** | **Couverture complète : schéma + astrophysique + méthodologie** | [`data/corpus/` (GitHub)](https://github.com/an-Steve/Exoplanet-Studio/tree/main/data/corpus) | **68** |
+
+---
+
+## 3. Modèles IA configurés et stratégie multi-modèles
+
+Pour concilier **réactivité en exécution locale** et **précision sur les tâches complexes** (routage Pydantic, *tool-calling* MCP, génération de code Plotly), [`src/llm.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/llm.py) configure **Ollama** (`http://localhost:11434/v1`) par défaut sur **`llama3.2:latest`**, tout en exposant un sélecteur dynamique à chaud dans la barre latérale ([`src/app.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/app.py)) et dans l'en-tête de l'Assistant IA ([`src/ui_assistant.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/ui_assistant.py)).
+
+| Modèle | Taille | Latence locale | Usage recommandé | Particularité technique |
+| --- | --- | --- | --- | --- |
+| **`llama3.2:latest`** *(défaut)* | 2,0 GB (3B) | Rapide (2–3× plus rapide que 8B) | Usage courant, questions RAG & analyse | Bon compromis vitesse / *tool-calling* MCP |
+| **`qwen2.5:1.5b`** | 986 MB (1.5B) | Ultra-rapide | Démonstrations rapides sur CPU | Repli RAG garanti activé dans `graph.py` |
+| **`llama3.2:1b`** | 1,3 GB (1B) | Ultra-rapide | Questions simples et tests rapides | Latence minimale en local |
+| **`gemma4:e2b`** | 4,6 GB | Moyenne | Synthèse documentaire | Modèle polyvalent |
+| **`qwen3:8b`** | 5,2 GB (8B) | Plus lente | Génération Plotly complexe & JSON strict | `extra_body={"reasoning_effort": "none"}` pour éviter le blocage CPU |
+| **API OpenAI-compatible** | Cloud | Quasi instantanée (1–3 s) | Démonstration haute performance | Configurable via `.env` (`LLM_BASE_URL`, `LLM_API_KEY`) |
+
+> **Changement à chaud :** chaque clic sur un modèle met à jour `os.environ["LLM_MODEL"]`, vide le cache `@st.cache_resource` du graphe (`_get_compiled_graph.clear()`) et recharge le `StateGraph` sans redémarrer Streamlit.
+
+---
+
+## 4. Guide complet de l'interface utilisateur
+
+### 4.1 Barre latérale, préférences et personnalisation (`src/app.py`, `src/theme.py`, `src/i18n.py`)
+
+* **Préférences de langues :** bascule instantanée **FR / EN / தமிழ்** (470 clés traduites dynamiquement dans l'UI et dans les prompts LLM).
+* **Mode sombre et mode clair :** thème sombre cosmique par défaut et mode clair haute lisibilité (contraste WCAG 2.1 $\ge 4{,}5:1$).
+* **Sélecteur multi-modèles IA :** menu déroulant dans la barre latérale + bouton cliquable `Modèle : <actif>` dans l'Assistant IA.
+* **Infos personnelles & changement de skin / avatar :** carte profil en bas de la barre latérale avec bouton **`+`** ouvrant un sélecteur de **9 skins/avatars cosmiques** (persistance `localStorage`, navigation clavier et tactile 44 px).
+* **Livrables en pied de page :** 4 boutons de téléchargement direct sur chaque page (`Fiche de choix (PDF)`, `Fiche de choix (MD)`, `Rapport (PDF)`, `Rapport (MD)`).
+
+### 4.2 Catégorie 1 — Accueil (`src/ui_home.py`)
+
+Présente le projet, les indicateurs clés du catalogue (`6 473` exoplanètes, `24` variables, méthodes de détection, période) et les accès rapides vers chaque module.
 
 ![Accueil Exoplanet Studio — Vue d'ensemble et KPI](docs/images/home-overview.png)
 
----
+### 4.3 Catégorie 2 — Assistant IA (`src/ui_assistant.py`)
 
-### 1.3 Catégorie 2 — Assistant IA (`src/ui_assistant.py`)
-
-L'écran d'accueil de l'**Assistant IA** affiche le titre, le tag technique (`LangGraph · MCP · RAG`), le sélecteur cliquable **`Modèle : <modèle actif>`** (Ollama par défaut), le `thread_id` de session, les boutons **Nouvelle conversation** et **Historique**, ainsi que des exemples de questions prêtes à cliquer (Documentation, Analyse chiffrée, Visualisation).
+Affiche le sélecteur cliquable de modèle actif (`Ollama` par défaut), le `thread_id` de conversation, les boutons **Nouvelle conversation** / **Historique** et des exemples de questions prêtes à l'emploi.
 
 ![Assistant IA — Page d'accueil et barre d'outils](docs/images/assistant-home.png)
 
-#### Ce qui s'affiche lorsqu'on pose une question à l'Assistant IA
+#### Anatomie d'une réponse de l'Assistant IA (5 blocs structurés)
 
-Chaque réponse de l'Assistant IA suit une structure stricte et enrichie en **5 blocs** :
-
-1. **Phrases d'explication factuelles :** réponse claire et sourcée dans la langue de l'utilisateur, avec les valeurs numériques calculées par MCP mises en **gras** et accompagnées de leurs unités physiques ($R_\oplus$, $M_\oplus$, jours, K, pc).
-2. **Image illustrée :** recherche automatique d'une image astronomique pertinente et sourcée (NASA/Wikimedia) ou générée avec badge explicite.
-3. **Schémas et diagrammes :** 1 à 3 visuels intégrés au cœur de la réponse — diagrammes **`Mermaid`** (architecture, processus physiques), graphiques **`Chart.js`** (comparaisons quantitatives issues des résultats MCP) ou schémas structurés avec légende, description et bouton zoom/export PNG/SVG.
-4. **Sources et liens cliquables :** liste numérotée `[1]`, `[2]`… renvoyant vers les documents exacts du corpus (`(fichier, page)`) ou vers les portails officiels NASA/ESA.
-5. **« Pour aller plus loin » & Barre d'actions :**
-   * **3 questions de relance suggérées** générées dynamiquement selon la réponse pour poursuivre l'exploration en un clic.
-   * **Barre d'actions** sous chaque message : *Écouter / Arrêter* (synthèse vocale), *Copier* (Markdown), *Partager*, *Régénérer*, *Export PDF* (nettoyé via `DOMPurify`), *Feedback* et menu complémentaire.
-   * En cas de demande de visualisation, le graphe s'interrompt avant export (`interrupt`) pour afficher l'aperçu Plotly, la recommandation JSON (CoT), le code généré et les boutons **Valider** / **Refuser avec remarque** (`Command(resume=...)`).
+1. **Phrases d'explication factuelles :** réponse claire dans la langue choisie avec chiffres clés en **gras** et unités physiques.
+2. **Image illustrée :** image sourcée (NASA/Wikimedia) ou générée avec badge.
+3. **Schémas et diagrammes :** 1 à 3 visuels (`Mermaid`, `Chart.js`, schémas JSON) avec légende, description et export PNG/SVG.
+4. **Sources et liens cliquables :** références numérotées `[1]`, `[2]`… pointant vers `(fichier, page)` ou les portails NASA/ESA.
+5. **« Pour aller plus loin » & Barre d'actions :** 3 questions suggérées cliquables, barre d'actions (*Écouter/Arrêter*, *Copier*, *Partager*, *Régénérer*, *Export PDF*, *Feedback*) et validation humaine (`interrupt`) pour les dashboards Plotly.
 
 ![Assistant IA — Réponse complète : phrases, image, schémas/diagrammes, sources et relances](docs/images/assistant-chat.png)
 
----
+### 4.4 Catégorie 3 — Explorateur visuel (`src/ui_explorer.py`, `src/explorer_ai_engine.py`)
 
-### 1.4 Catégorie 3 — Explorateur visuel (`src/ui_explorer.py`, `src/explorer_ai_engine.py`)
-
-L'**Explorateur visuel** propose **12 types de visualisations WebGL** (scatter, histogramme, box, violin, heatmap, donut, treemap, etc.), des filtres synchronisés dans la barre latérale (méthode, année, rayon, localisation, clipping P99) et plusieurs onglets :
-
-* **Assistant de choix (Wizard) & Dashboard IA :** l'utilisateur décrit le graphique souhaité ou suit le wizard guidé. La carte **lavande** « Récap de votre demande » résume la demande, le graphique choisi, le périmètre et les mots-clés interactifs (*Modifier*, *Revoir les exemples*, *Réinitialiser*), suivie d'une analyse en 3 lignes avec **Lecture du graphique**, badges de compatibilité et export **PNG / SVG / HTML autonome**.
+Propose **12 types de graphiques WebGL**, des filtres synchronisés (méthode, année, rayon, localisation, clipping P99), un **Wizard de choix**, un **Dashboard IA** (carte lavande récapitulative, lecture du graphique en 3 lignes, exports PNG/SVG/HTML) et 4 vues scientifiques spécialisées.
 
 ![Explorateur visuel — Assistant de choix (Wizard)](docs/images/explorer-wizard.png)
 
 ![Explorateur visuel — Dashboard IA et carte lavande récapitulative](docs/images/explorer-dashboard-ai.png)
-
-* **Vue d'ensemble, Diagrammes physiques (WebGL), Étoiles & Habitabilité et Tableur :** vues scientifiques dédiées (diagramme masse-rayon, bandes de Fulton, zone habitable, propriétés des étoiles hôtes et tableur filtrable avec export CSV).
 
 ![Explorateur visuel — Vue d'ensemble](docs/images/explorer-overview.png)
 
@@ -75,14 +128,9 @@ L'**Explorateur visuel** propose **12 types de visualisations WebGL** (scatter, 
 
 ![Explorateur visuel — Tableur interactif](docs/images/explorer-table.png)
 
----
+### 4.5 Catégorie 4 — Informations sur le dataset & Archives NASA (`src/ui_about.py`, `src/ui_archives.py`)
 
-### 1.5 Catégorie 4 — Informations sur le dataset & Archives NASA (`src/ui_about.py`, `src/ui_archives.py`)
-
-La page **Informations sur le dataset** regroupe :
-* Les **statistiques clés dynamiques** du catalogue (`6 473` exoplanètes, `24` variables, complétude, période).
-* La section **1. Conformité technique (Code & Données)** avec badges de statut, 4 cartes KPI (`≥ 1 000` lignes, `≥ 3` col. numériques, `≥ 2` col. catégorielles, `68 pages ≥ 20`), liens cliquables vers la page source officielle NASA `PSCompPars`, l'API TAP CSV, le fichier `data/exoplanets.csv` sur GitHub, le dossier `data/corpus/`, `fiche_choix_donnees.md` et le téléchargement direct du CSV.
-* La **capture HD générée du dataset**, le **dictionnaire bilingue interactif des 24 variables**, l'**aperçu tabulaire**, les **diagnostics mémoire/cache Parquet** et la section **Archives NASA** (recherche texte et API NASA, import d'images $\le 10$ Mo, déduplication SHA-256, miniatures WebP, tags).
+Affiche les statistiques clés, la section **1. Conformité technique (Code & Données)** avec liens directs (table NASA `PSCompPars`, API TAP CSV, GitHub CSV, `data/corpus/`, `fiche_choix_donnees.md`), la capture HD du dataset, le dictionnaire bilingue des 24 variables, les diagnostics Parquet et la médiathèque **Archives NASA** (recherche API NASA, import $\le 10$ Mo, déduplication SHA-256, miniatures WebP, tags).
 
 ![Informations sur le dataset et conformité technique](docs/images/about-dataset.png)
 
@@ -90,42 +138,48 @@ La page **Informations sur le dataset** regroupe :
 
 ---
 
-## 2. Partie Agentic DataViz
+## 5. Partie Agentic DataViz
 
-### 2.1 Le pipeline de visualisation ([`src/viz_pipeline.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/viz_pipeline.py))
+### 5.1 Le pipeline de visualisation autonome ([`src/viz_pipeline.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/viz_pipeline.py))
 
-Le pipeline de visualisation est implémenté comme un module **autonome**, appelable directement hors du graphe LangGraph via `figures, journal = pipeline(df, demande)`. Il s'appuie sur le catalogue `pscomppars` du *NASA Exoplanet Archive* (**6 473 lignes**, **17 colonnes numériques**, **7 colonnes catégorielles**, licence ouverte NASA) et s'articule en cinq étapes bornées :
+Appelable directement hors du graphe via `figures, journal = pipeline(df, demande)`, le pipeline suit cinq étapes bornées :
 
-1. **Résumé adapté à la fenêtre de contexte (`resumer(df, max_lignes=5)`)** : le fichier CSV complet (1,46 Mo, soit > 300 000 tokens) dépasserait la fenêtre de contexte d'un LLM local (4 096 tokens par défaut sur Ollama). La fonction produit un résumé compact d'environ **3 128 caractères (~850 tokens)** contenant : dimensions exactes, liste exhaustive des noms de colonnes, type et taux de valeurs manquantes, statistiques descriptives (`min`, médiane, moyenne, `max`), top 4 des modalités catégorielles et un échantillon aléatoire reproductible (`random_state=42`) de 5 lignes.
-2. **Recommandation JSON avec raisonnement *chain-of-thought* (`recommander`)** : une sortie structurée Pydantic (`Recommandation`) est forcée via [`src/sortie.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/sortie.py) (`structurer()` avec repli JSON et jusqu'à 3 essais). Le champ `raisonnement` est placé **avant** la liste `graphiques` (`type`, `x`, `y`, `couleur`, `titre`, `justification`). En génération autorégressive, ce positionnement contraint le modèle à analyser la question, vérifier les types de colonnes et anticiper les échelles logarithmiques avant de fixer les paramètres des figures.
-3. **Génération et extraction du code Plotly (`generer_code`, `extraire_code`)** : le prompt reçoit exclusivement le résumé, la recommandation JSON, la demande (et le cas échéant la remarque humaine ou l'erreur précédente), jamais les données brutes. Le code doit produire une liste `figures = [...]` avec `template='plotly_white'`, gestion explicite des `NaN`, échelles log filtrées (`> 0`) et titres/unités physiques ($R_\oplus$, $M_\oplus$, jours, K, pc). `extraire_code` nettoie d'éventuelles balises de raisonnement et extrait le bloc ```` ```python ... ``` ```` avec un repli heuristique.
-4. **Exécution isolée (`executer_isole`)** : avant toute exécution, une double vérification (motifs `INTERDITS` + analyse syntaxique `ast.parse`) rejette les imports système (`os`, `sys`, `subprocess`, `socket`, `requests`, `pathlib`…), les appels dangereux (`open`, `eval`, `exec`, `__import__`, `getattr`) et tout accès aux attributs *dunder* (`__subclasses__`, `__globals__`). Les objets `df.copy()`, `pd`, `px`, `go`, `np` et `make_subplots` sont injectés dans un espace de noms restreint avec une liste blanche de `__builtins__`.
-5. **Boucle de réparation bornée et export HTML multi-figures (`pipeline`, `exporter_dashboard`)** : si `executer_isole` renvoie une erreur, le code fautif et le message d'exception exact sont réinjectés au LLM jusqu'à **3 essais au maximum**, chaque tentative étant consignée dans `journal`. Les figures validées sont regroupées dans un **seul fichier HTML autonome** responsive et affichées dans l'interface Streamlit ([`src/app.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/app.py)).
+```mermaid
+flowchart LR
+    A[resumer df<br/>3 128 car. max] --> B[recommander<br/>JSON Pydantic + CoT]
+    B --> C[generer_code<br/>Plotly sans données brutes]
+    C --> D[extraire_code<br/>nettoyage balises]
+    D --> E{executer_isole<br/>AST + builtins restreints}
+    E -->|erreur, essai < 3| F[Réparation<br/>code + erreur → LLM]
+    F --> D
+    E -->|succès| G[exporter_dashboard<br/>HTML multi-figures]
+```
 
-### 2.2 Approche classique ou générée par LLM
+1. **Résumé compact (`resumer`) :** 3 128 caractères (~850 tokens), incluant dimensions, types, % NA, `min/med/moy/max`, top 4 modalités et 5 lignes aléatoires reproductibles (`random_state=42`).
+2. **Recommandation JSON + CoT (`recommander`) :** modèle Pydantic `Recommandation` où `raisonnement` précède `graphiques`, forçant l'analyse des échelles (lin/log) et des colonnes avant le choix des figures.
+3. **Génération & extraction (`generer_code`, `extraire_code`) :** reçoit uniquement le résumé et la recommandation JSON ; nettoie les balises `<think>` et extrait le bloc Python.
+4. **Exécution isolée (`executer_isole`) :** double filtre (`INTERDITS` + `ast.parse`) bloquant `os`, `sys`, `subprocess`, `open()`, `eval()`, `exec()`, `__import__` et attributs *dunder* ; espace restreint avec `df.copy()`, `pd`, `px`, `go`, `np`, `make_subplots`.
+5. **Boucle de réparation bornée & Export (`pipeline`, `exporter_dashboard`) :** 3 essais maximum consignés dans `journal`, puis export dans un seul fichier HTML autonome.
+
+### 5.2 Approche classique ou générée par LLM
 
 | Critère | Dashboard classique (écrit à la main) | Pipeline généré par LLM |
 | --- | --- | --- |
-| **Usage optimal** | Tableaux de bord récurrents de production, KPI réglementaires, suivi quotidien à forte exigence de reproductibilité | Exploration ad hoc en langage naturel, prototypage rapide sur questions imprévues d'un analyste |
-| **Fiabilité & reproductibilité** | Déterministe (100 % reproductible, tests unitaires simples) | Non déterministe ; nécessite validation JSON, exécution isolée, boucle de réparation et validation humaine |
-| **Coût & latence** | Coût initial de développement élevé, latence d'exécution quasi nulle (< 1 s) | Latence d'inférence élevée en local (réduite par `llama3.2:latest`) ou coût API par token |
-| **Risques visuels** | Contrôle complet des échelles, palettes et agrégations | Risque de graphique trompeur (axe linéaire écrasant les petites planètes, mélange `Mass` et `M-R relationship` sans filtre `pl_bmassprov`) |
+| **Usage optimal** | Tableaux de bord récurrents de production, KPI réglementaires | Exploration ad hoc en langage naturel sur questions imprévues |
+| **Fiabilité & reproductibilité** | Déterministe (100 % reproductible) | Non déterministe ; nécessite JSON validé, isolation, réparation et HITL |
+| **Coût & latence** | Développement initial élevé, exécution < 1 s | Latence d'inférence locale (atténuée par `llama3.2:latest`) ou coût API |
+| **Risques visuels** | Contrôle complet des échelles et palettes | Risque d'axe linéaire trompeur ou de mélange `Mass` / `M-R relationship` |
 
-Notre pipeline est donc pertinent pour **l'exploration interactive** d'un catalogue scientifique riche comme le *NASA Exoplanet Archive*, mais doit céder la place à un code versionné écrit à la main dès qu'un indicateur devient critique, récurrent ou soumis à audit.
+### 5.3 Limite observée et correction (DataViz)
 
-### 2.3 Une limite observée et sa correction (DataViz)
-
-**Limite observée :** deux défaillances concrètes sont apparues lors des tests sur le catalogue d'exoplanètes avec `qwen3:8b` local :
-1. Sur un nuage de points utilisant `size='pl_bmasse'`, le LLM omet parfois de filtrer les valeurs manquantes (`NaN`), ce qui déclenche une erreur d'exécution Plotly (`ValueError` sur `size`) ou génère un graphique tronqué ; de plus, un résumé initial trop verbeux (5 844 caractères) saturait la fenêtre par défaut de 4 096 tokens d'Ollama.
-2. En mode réflexion par défaut, `qwen3:8b` consommait le budget `max_tokens` dans un bloc interne invisible (`reasoning`) et renvoyait parfois un `content` vide, tout en présentant une latence élevée sur CPU.
-
-**Corrections apportées :** (i) la boucle de réparation (scénario S4) réinjecte le code et l'erreur exacte au LLM qui ajoute `.dropna(subset=[...])` et des filtres `> 0` avant les axes logarithmiques ; (ii) `resumer()` a été compacté à ~3 128 caractères pour préserver la marge de contexte ; (iii) [`src/llm.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/llm.py) passe `extra_body={"reasoning_effort": "none"}` pour `qwen3` sous Ollama (divisant la latence par 4 tout en garantissant des réponses JSON/code complètes) ; (iv) un sélecteur multi-modèles dans la barre latérale ([`src/app.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/app.py)) et dans l'Assistant IA ([`src/ui_assistant.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/ui_assistant.py)) utilise `llama3.2:latest` par défaut pour des réponses rapides et permet de basculer à chaud vers `qwen3:8b`, `qwen2.5:1.5b`, `llama3.2:1b` ou `gemma4:e2b`.
+* **Limite :** sur `size='pl_bmasse'`, le LLM omettait parfois `.dropna()` (provoquant une `ValueError` Plotly) et `qwen3:8b` consommait le budget `max_tokens` en réflexion interne.
+* **Correction :** réinjection code + erreur exacte dans la boucle de réparation (≤ 3 essais), compactage de `resumer()` à 3 128 caractères, `reasoning_effort="none"` pour `qwen3`, et modèle par défaut `llama3.2:latest`.
 
 ---
 
-## 3. Partie Agentic AI
+## 6. Partie Agentic AI
 
-### 3.1 Schéma du graphe (`StateGraph` — [`src/graph.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/graph.py))
+### 6.1 Schéma du graphe (`StateGraph` — [`src/graph.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/graph.py))
 
 ```mermaid
 flowchart TD
@@ -143,38 +197,42 @@ flowchart TD
     EXP --> END
 ```
 
-L'état partagé `EtatAssistant` repose sur `messages: Annotated[list, add_messages]`, `resume_conversation`, `destination`, `raisonnement_routeur`, `recommandation`, `figures` (sérialisées en JSON pur pour une compatibilité totale avec `InMemorySaver`), `code`, `journal`, `remarque_humaine`, `dashboard` et `trace_outils`. Le graphe est compilé avec un checkpointer `InMemorySaver`, rendant possibles la **mémoire court terme par `thread_id`**, la **compression de contexte long** (résumé automatique + `RemoveMessage` au-delà de 8 messages, en conservant les 4 plus récents) et la **reprise après `interrupt`** via `Command(resume=...)` dans [`src/ui_assistant.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/ui_assistant.py).
+L'état partagé `EtatAssistant` gère `messages` (`add_messages`), `resume_conversation`, `destination`, `raisonnement_routeur`, `recommandation`, `figures` (JSON pur), `code`, `journal`, `remarque_humaine`, `dashboard` et `trace_outils`. Le checkpointer `InMemorySaver` assure la **mémoire court terme par `thread_id`**, la **compression de contexte long** (`SEUIL_MEMOIRE = 8`, conservation des 4 derniers messages via `RemoveMessage`) et la **reprise après `interrupt`** via `Command(resume=...)`.
 
-### 3.2 Workflow ou agent, branche par branche
+### 6.2 Workflow ou agent, branche par branche
 
 | Branche | Workflow ou agent | Justification |
 | --- | --- | --- |
-| **Documentation** | **Agent RAG** (`create_agent`, `recursion_limit=8`) | L'agent peut reformuler sa requête ou lancer plusieurs appels à `chercher_documentation` sur une question composite (ex. définition de `pl_bmassprov` + *Radius Valley*), puis synthétiser en citant `(fichier, page)` ou reconnaître honnêtement l'absence d'information dans le corpus. |
-| **Analyse** | **Agent ReAct multi-outils** (`create_agent`, `recursion_limit=10`) | Les questions chiffrées combinent librement découverte du schéma (`resumer_dataset`), agrégations (`statistiques`) et filtrages conditionnels (`filtrer_et_compter`). Une boucle ReAct encadrée par un *system prompt* strict (« aucun chiffre sans calcul ») est indispensable car la séquence d'appels n'est pas connue à l'avance. |
-| **Visualisation** | **Workflow déterministe** (avec boucle de réparation bornée + *human-in-the-loop*) | L'enchaînement `résumé MCP → recommandation JSON → génération de code → exécution isolée → réparation (≤ 3) → validation humaine (interrupt) → export` suit un ordre fixe et contrôlé. La boucle de réparation n'est pas un agent autonome mais un **workflow à boucle de rétroaction bornée**. |
+| **Documentation** | **Agent RAG** (`create_agent`, `recursion_limit=8`) | Peut reformuler ou enchaîner des appels à `chercher_documentation` puis synthétiser avec citations `(fichier, page)`. |
+| **Analyse** | **Agent ReAct multi-outils** (`create_agent`, `recursion_limit=10`) | Combine librement `resumer_dataset`, `statistiques` et `filtrer_et_compter` sous contrainte stricte (« aucun chiffre sans calcul »). |
+| **Visualisation** | **Workflow déterministe** (boucle bornée + *human-in-the-loop*) | Enchaînement fixe et contrôlé jusqu'à l'`interrupt` humain avant export HTML. |
 
-### 3.3 Intérêt d'exposer les outils par MCP ([`src/mcp_server.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/mcp_server.py))
+### 6.3 Intérêt d'exposer les outils par MCP ([`src/mcp_server.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/mcp_server.py))
 
-Tous les outils (`resumer_dataset`, `statistiques`, `filtrer_et_compter`, `chercher_documentation`) résident dans un serveur unique `src/mcp_server.py` (`FastMCP`), lancé en transport `stdio` par `MultiServerMCPClient` — **aucun outil n'est défini dans le code de l'agent**. Cette séparation apporte trois bénéfices :
-1. **Découplage et réutilisabilité** : le même serveur d'accès au catalogue NASA et au corpus RAG peut être consommé par LangGraph, Claude Desktop ou un IDE sans dupliquer la logique métier.
-2. **Contrats robustes et sûrs** : chaque outil possède une docstring détaillée (prompt de sélection), des arguments bornés (`max_lignes ∈ [1, 15]`, `top_n ∈ [1, 30]`, `k ∈ [1, 6]`, listes fermées d'opérations et d'opérateurs) et renvoie des messages d'erreur lisibles plutôt que des exceptions.
-3. **Isolation des responsabilités** : le serveur MCP gère le chargement unique du dataset et l'accès à ChromaDB, tandis que le graphe se concentre sur l'orchestration, le routage et le contrôle humain.
+Tous les outils (`resumer_dataset`, `statistiques`, `filtrer_et_compter`, `chercher_documentation`) sont servis par un unique serveur `FastMCP` en `stdio` via `MultiServerMCPClient` (**aucun outil dans le code de l'agent**). Cela garantit le **découplage**, des **contrats bornés avec erreurs lisibles** et l'**isolation des responsabilités**.
 
-### 3.4 Stratégie de découpage du corpus (RAG — [`src/rag.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/rag.py))
+### 6.4 Stratégie de découpage du corpus (RAG — [`src/rag.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/rag.py))
 
-Le corpus totalise **68 pages** (dictionnaire des 24 colonnes NASA + 3 publications scientifiques arXiv : Akeson et al. 2013, Fulton et al. 2017, Christiansen et al. 2025), indexées en **324 morceaux** dans ChromaDB (`chroma_db/`).
-- **Taille et recouvrement (`TAILLE = 900`, `RECOUVREMENT = 180` caractères, soit 20 %)** : 900 caractères (~140 mots) englobent un paragraphe scientifique ou une définition complète de colonne avec son unité physique, sans diluer le vecteur d'embedding ; 180 caractères de recouvrement et une coupe préférentielle sur les fins de paragraphe/phrase évitent de scinder une définition entre deux morceaux.
-- **Métadonnées conservées** : `source` (nom exact du fichier), `page` (numéro de page réel extrait de `pypdf` ou des marqueurs `=== PAGE N ===`) et `chunk_index`, garantissant des citations traçables `(fichier, page)`.
-- **Embeddings et recherche hybride** : embeddings locaux `ONNXMiniLM_L6_V2` (similarité cosinus) enrichis d'un glossaire bilingue astronomie FR→EN et d'un rappel lexical pour les identifiants techniques en *snake_case* (`pl_bmassprov`, `pl_eqt`, `pscomppars`).
+Les **68 pages** du corpus sont découpées en **324 morceaux** (`TAILLE = 900`, `RECOUVREMENT = 180` caractères, soit 20 %) avec coupe sur les frontières naturelles, conservation des métadonnées `(source, page, chunk_index)`, embeddings locaux `ONNXMiniLM_L6_V2` et **rappel hybride lexical** pour les identifiants *snake_case* (`pl_bmassprov`, `pl_eqt`, `pscomppars`).
 
-### 3.5 Une limite observée et sa correction (Agentic AI)
+### 6.5 Limite observée et correction (Agentic AI)
 
-**Limite observée :** lors des tests d'intégration du serveur MCP `stdio` sous Windows, deux problèmes majeurs sont apparus : (1) l'import de PyTorch (`sentence-transformers`) à l'intérieur d'un appel d'outil `FastMCP` provoquait un blocage (*deadlock*) du sous-processus `stdio`, tandis que le démarrage était ralenti par un import Plotly inutile ; (2) la recherche purement vectorielle sous-pondérait les noms de colonnes techniques en *snake_case* (`pl_bmassprov`), renvoyant des pages d'articles généraux avant la définition exacte du dictionnaire.
-
-**Corrections apportées :** (1) remplacement de l'inférence PyTorch dans `src/rag.py` par `ONNXMiniLM_L6_V2` (ONNX Runtime, avec redirection `stdout → stderr` pour préserver le canal JSON-RPC de MCP `stdio`), suppression de l'import Plotly au démarrage de `src/mcp_server.py` et transmission explicite de l'environnement (`env`) dans `CLIENT_MCP` ; (2) ajout d'un rappel hybride (cosinus + bonus lexical sur les identifiants techniques), faisant remonter la définition exacte de `pl_bmassprov` (`01_dictionnaire_nasa_exoplanets.txt`, page 3) en première position.
+* **Limite :** blocage (*deadlock*) de PyTorch dans le sous-processus MCP `stdio` sous Windows et sous-pondération des noms de colonnes techniques en recherche purement vectorielle.
+* **Correction :** passage à `ONNXMiniLM_L6_V2` (ONNX Runtime, redirection `stdout → stderr`), suppression de l'import Plotly au démarrage du serveur MCP, et ajout du bonus lexical hybride.
 
 ---
 
-## 4. Tests déterministes & Livrables ([`tests/test_projet.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/tests/test_projet.py))
+## 7. Tests déterministes et Vérification
 
-L'ensemble des briques critiques (dataset, corpus, modèles Pydantic CoT, exécution isolée, contrats MCP, export HTML multi-figures, i18n FR/EN/தமிழ், accessibilité WCAG, chronomètre d'attente, sélecteur d'avatar, Archives NASA, visuels inline et Explorateur IA) est validé par **18 tests unitaires déterministes** exécutés via `python tests/test_projet.py`.
+La suite [`tests/test_projet.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/tests/test_projet.py) valide **18 tests unitaires déterministes** (sans appel LLM) couvrant : la conformité du dataset et du corpus, l'ordre des champs Pydantic CoT, le blocage de sécurité de l'exécution isolée, les contrats MCP, l'export HTML multi-figures, l'UI complète (Accueil, HITL LangGraph, Explorateur IA, 3 langues × 470 clés, contraste WCAG, chronomètre, avatars, Archives NASA, visuels inline).
+
+---
+
+## 8. Conclusion et Perspectives
+
+**Exoplanet Studio** répond à l'ensemble des **12 composants** et contraintes du cahier des charges (*Agentic DataViz* et *Agentic AI*), en combinant rigueur scientifique (citations traçables, zéro chiffre sans calcul MCP, exécution isolée) et expérience utilisateur moderne (multi-modèles Ollama à chaud avec `llama3.2:latest` par défaut, WebGL, multilingue FR/EN/தமிழ், export PDF/HTML).
+
+**Perspectives d'amélioration :**
+* Remplacer `InMemorySaver` par un checkpointer persistant (SQLite/PostgreSQL) pour conserver l'historique entre redémarrages serveur.
+* Exécuter le code Plotly généré dans un conteneur isolé dédié pour un déploiement multi-utilisateurs en production.
+* Enrichir le corpus RAG avec des bulletins d'observations TESS/JWST actualisés automatiquement.
