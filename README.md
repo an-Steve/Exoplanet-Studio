@@ -79,6 +79,19 @@ streamlit run src\app.py
 
 Ouvrez votre navigateur sur `http://localhost:8509` (ou le port affiché).  Le thème sombre est activé par défaut; utilisez le sélecteur davatars en hautàdroite pour passer au clair.
 
+### Dataset & fichier CSV
+
+Le fichier CSV est déjà inclus dans le dépôt ([`data/exoplanets.csv`](data/exoplanets.csv)). Vous pouvez également le consulter ou le retélécharger directement depuis la source officielle NASA Exoplanet Archive (table `pscomppars`) :
+
+- **Fichier CSV du dépôt :** [`data/exoplanets.csv`](data/exoplanets.csv) ([lien direct GitHub](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv))
+- **Source officielle NASA (téléchargement CSV direct via API TAP) :** [NASA Exoplanet Archive — `pscomppars` CSV](https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,hostname,sy_snum,sy_pnum,discoverymethod,disc_year,disc_locale,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_bmassprov,pl_orbeccen,pl_insol,pl_eqt,st_spectype,st_teff,st_rad,st_mass,st_met,st_logg,sy_dist,sy_vmag+from+pscomppars&format=csv)
+- **Portail officiel :** [exoplanetarchive.ipac.caltech.edu](https://exoplanetarchive.ipac.caltech.edu/)
+
+```powershell
+# (Optionnel) Retélécharger data\exoplanets.csv depuis l'API TAP NASA
+Invoke-WebRequest -Uri "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,hostname,sy_snum,sy_pnum,discoverymethod,disc_year,disc_locale,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_bmassprov,pl_orbeccen,pl_insol,pl_eqt,st_spectype,st_teff,st_rad,st_mass,st_met,st_logg,sy_dist,sy_vmag+from+pscomppars&format=csv" -OutFile "data\exoplanets.csv"
+```
+
 ---
 
 ## 1. Conformité technique (Code & Données)
