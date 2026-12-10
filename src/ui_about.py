@@ -427,7 +427,15 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
         with c_link:
             st.link_button(str(doc["link_label"]), str(doc["url"]), use_container_width=True)
 
-    with st.expander(t("about_compliance_heading", lang), expanded=False):
+    with st.expander(t("about_compliance_heading", lang), expanded=True):
+        root_dir = Path(__file__).resolve().parent.parent
+        chroma_ok = (root_dir / "chroma_db" / "chroma.sqlite3").exists()
+        fiche_ok = (root_dir / "fiche_choix_donnees.md").exists()
+        scenarios_md_ok = (root_dir / "scenarios" / "scenarios.md").exists()
+        scenarios_html_ok = (root_dir / "scenarios" / "S3_dashboard.html").exists()
+        rapport_md_ok = (root_dir / "rapport.md").exists()
+        rapport_pdf_ok = (root_dir / "rapport.pdf").exists()
+
         c_crit = t("about_comp_col_criterion", lang)
         c_req = t("about_comp_col_req", lang)
         c_val = t("about_comp_col_val", lang)
@@ -456,8 +464,8 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
                 {
                     c_crit: t("about_compliance_corpus", lang),
                     c_req: f"≥ 20 {pages_u}",
-                    c_val: f"68 {pages_u} (4)",
-                    c_stat: "OK ✓",
+                    c_val: f"68 {pages_u} (4) · chroma_db/" if chroma_ok else f"68 {pages_u} (4)",
+                    c_stat: "OK ✓" if chroma_ok else "À indexer",
                 },
                 {
                     c_crit: t("about_compliance_license", lang),
@@ -465,9 +473,72 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
                     c_val: "NASA Open Data (Public Domain)",
                     c_stat: "OK ✓",
                 },
+                {
+                    c_crit: "fiche_choix_donnees.md" if lang == "fr" else "Data choice sheet (fiche_choix_donnees.md)",
+                    c_req: "Domaine, sources, 3 questions" if lang == "fr" else "Domain, sources, 3 questions",
+                    c_val: "Complétée" if (lang == "fr" and fiche_ok) else ("Completed" if fiche_ok else "—"),
+                    c_stat: "OK ✓" if fiche_ok else "KO",
+                },
             ]
         )
         st.dataframe(comp_df, use_container_width=True, hide_index=True)
+
+        if lang == "fr":
+            st.success(
+                "**Données & Corpus (`02_choix_des_donnees.md`) — Conforme**\n"
+                f"- **Dataset `data/exoplanets.csv`** : **{format_int(meta['rows'], lang)} lignes** (≥ 1 000), "
+                f"**{n_num} colonnes numériques** (≥ 3), **{n_cat} catégorielles** (≥ 2), licence **NASA Open Data**.\n"
+                f"- **Corpus (`data/corpus/`)** : **68 pages** (≥ 20), indexées dans `chroma_db/` ({'présente' if chroma_ok else 'à générer'}).\n"
+                f"- **`fiche_choix_donnees.md`** : {'complétée avec le domaine, les sources et 3 exemples de questions.' if fiche_ok else 'manquante.'}"
+            )
+            st.warning(
+                "**Points manquants / à vérifier avant la remise (`04_livrables.md`)**\n"
+                f"- {'[x]' if scenarios_md_ok and scenarios_html_ok else '[ ]'} **Traces des 5 scénarios (`scenarios/`)** : "
+                + (
+                    "`scenarios/scenarios.md` et `scenarios/S3_dashboard.html` présents."
+                    if scenarios_md_ok and scenarios_html_ok
+                    else "`scenarios/scenarios.md` (S1–S5) et `scenarios/S3_dashboard.html` absents — exécuter `python scenarios/run_scenarios.py` avec un LLM actif."
+                )
+                + "\n"
+                f"- {'[x]' if rapport_pdf_ok else '[ ]'} **Rapport PDF (`rapport.md` → PDF)** : "
+                + (
+                    "`rapport.pdf` prêt pour Moodle."
+                    if rapport_pdf_ok
+                    else (
+                        "`rapport.md` présent : renseigner le lien du dépôt Git (`https://github.com/an-Steve/Exoplanet-Studio`) puis exporter en **PDF** pour Moodle."
+                        if rapport_md_ok
+                        else "`rapport.md` manquant."
+                    )
+                )
+                + "\n"
+                "- [ ] **Dépôt Git & `.env`** : vérifier `git status`, que `.env` reste bien ignoré par `.gitignore`, et pousser sur `https://github.com/an-Steve/Exoplanet-Studio`."
+            )
+        else:
+            st.success(
+                "**Data & Corpus (`02_choix_des_donnees.md`) — Compliant**\n"
+                f"- **Dataset `data/exoplanets.csv`**: **{format_int(meta['rows'], lang)} rows** (≥ 1,000), "
+                f"**{n_num} numeric columns** (≥ 3), **{n_cat} categorical** (≥ 2), **NASA Open Data** license.\n"
+                f"- **Corpus (`data/corpus/`)**: **68 pages** (≥ 20), indexed in `chroma_db/` ({'ready' if chroma_ok else 'missing'}).\n"
+                f"- **`fiche_choix_donnees.md`**: {'completed with domain, sources and 3 sample questions.' if fiche_ok else 'missing.'}"
+            )
+            st.warning(
+                "**Remaining items before submission (`04_livrables.md`)**\n"
+                f"- {'[x]' if scenarios_md_ok and scenarios_html_ok else '[ ]'} **5 demo scenario traces (`scenarios/`)**: "
+                + (
+                    "`scenarios/scenarios.md` and `scenarios/S3_dashboard.html` present."
+                    if scenarios_md_ok and scenarios_html_ok
+                    else "`scenarios/scenarios.md` (S1–S5) and `scenarios/S3_dashboard.html` missing — run `python scenarios/run_scenarios.py` with an active LLM."
+                )
+                + "\n"
+                f"- {'[x]' if rapport_pdf_ok else '[ ]'} **PDF Report (`rapport.md` → PDF)**: "
+                + (
+                    "`rapport.pdf` ready for Moodle."
+                    if rapport_pdf_ok
+                    else "`rapport.md` ready: fill in the Git repository URL (`https://github.com/an-Steve/Exoplanet-Studio`) and export to **PDF** for Moodle."
+                )
+                + "\n"
+                "- [ ] **Git & `.env`**: verify `git status`, ensure `.env` stays ignored by `.gitignore`, and push to `https://github.com/an-Steve/Exoplanet-Studio`."
+            )
 
     st.divider()
 

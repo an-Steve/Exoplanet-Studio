@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import html
+import json
 import re
 from typing import Any, Literal
 
@@ -2639,18 +2640,18 @@ def build_chart_artifact(
         "chart_type_label": chart_type_label(ct, lang),
         "title": title,
         "fig": fig,
-        "fig_json": fig.to_plotly_json(),
+        "fig_json": json.loads(fig.to_json()),
         "n_valid": int(n_valid),
         "total_n": int(total_n),
         "masked_outliers": int(masked_outliers),
-        "clip_threshold": clip_threshold,
-        "has_outliers_option": has_outliers_option,
+        "clip_threshold": float(clip_threshold) if clip_threshold is not None else None,
+        "has_outliers_option": bool(has_outliers_option),
         "reading_text": reading_text,
         "reading_parts": reading_parts,
         "source_label": f"NASA Exoplanet Archive (pscomppars) · {date_str}",
         "compatible_types": get_compatible_switch_types(spec),
-        "table_records": table_df.head(50).to_dict(orient="records") if not table_df.empty else [],
-        "table_columns": table_df.columns.tolist() if not table_df.empty else [],
+        "table_records": json.loads(table_df.head(50).to_json(orient="records")) if not table_df.empty else [],
+        "table_columns": [str(c) for c in table_df.columns.tolist()] if not table_df.empty else [],
     }
 
 
