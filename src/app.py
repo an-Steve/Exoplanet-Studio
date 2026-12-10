@@ -39,7 +39,7 @@ from theme import (  # noqa: E402
     inject_theme_css,
 )
 from ui_about import render_about  # noqa: E402
-from ui_assistant import _get_cached_graph, render_assistant  # noqa: E402
+from ui_assistant import _get_compiled_graph, render_assistant  # noqa: E402
 from ui_explorer import render_explorer  # noqa: E402
 from ui_home import render_home  # noqa: E402
 
@@ -417,7 +417,7 @@ def _render_sidebar(pg, page_home, page_assistant, page_explorer, page_about, me
         if selected_model and selected_model != current_model:
             os.environ["LLM_MODEL"] = selected_model
             st.session_state["selected_llm_model"] = selected_model
-            _get_cached_graph.clear()
+            _get_compiled_graph.clear()
             st.toast(
                 f"Modèle actif : {selected_model}" if lang == "fr" else f"Active model: {selected_model}"
             )
