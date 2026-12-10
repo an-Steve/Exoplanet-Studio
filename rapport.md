@@ -172,6 +172,14 @@ La section **Archives NASA** intègre une médiathèque scientifique complète p
 
 ## 6. Partie Agentic DataViz
 
+> **Définition — Agentic DataViz :** l'**Agentic DataViz** désigne l'utilisation de modèles de langage (LLM) pour automatiser de bout en bout le passage de données brutes à des visualisations scientifiques interactives et fiables. Plutôt que de demander directement un graphique à l'aveugle, le système résume les données pour la fenêtre de contexte, raisonne pas à pas (*chain-of-thought*) sur les variables et échelles appropriées, génère du code Plotly, l'exécute dans un environnement isolé et s'auto-corrige en boucle bornée avant l'export HTML.
+
+| Axe | Agentic DataViz (Cours 1) | Agentic AI (Cours 2) |
+| --- | --- | --- |
+| **Objectif principal** | Produire automatiquement des graphiques et un dashboard HTML multi-figures pertinents et lisibles | Orchestrer des agents, outils MCP, recherche documentaire (RAG), mémoire et validation humaine |
+| **Composants évalués** | Résumé dataset, CoT JSON, code Plotly isolé, boucle de réparation (≤ 3), dashboard HTML, Streamlit | Serveur MCP `stdio`, RAG sourcé, `StateGraph` + routeur Pydantic, agent ReAct, `interrupt` HITL, mémoire `thread_id` |
+| **Fichiers clés** | `src/viz_pipeline.py`, `src/ui_explorer.py`, `src/app.py` | `src/graph.py`, `src/mcp_server.py`, `src/rag.py`, `src/ui_assistant.py` |
+
 ### 6.1 Le pipeline de visualisation autonome ([`src/viz_pipeline.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/viz_pipeline.py))
 
 Appelable directement hors du graphe via `figures, journal = pipeline(df, demande)`, le pipeline suit cinq étapes bornées :
@@ -210,6 +218,8 @@ flowchart LR
 ---
 
 ## 7. Partie Agentic AI
+
+> **Définition — Agentic AI :** l'**Agentic AI** désigne la conception de systèmes capables de **planifier, choisir des outils, raisonner sur des sources externes et interagir avec un humain** au sein d'une architecture orchestrée (`StateGraph`). Contrairement à un simple appel de prompt, un système agentique maintient un état persistant (`thread_id`), route dynamiquement les demandes vers des branches spécialisées (agent RAG, agent ReAct ou workflow déterministe), délègue ses actions à des outils normalisés via le protocole **MCP** et soumet les actions critiques à une validation humaine (*human-in-the-loop*).
 
 ### 7.1 Schéma du graphe (`StateGraph` — [`src/graph.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/graph.py))
 
