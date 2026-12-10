@@ -54,12 +54,8 @@ def get_llm(temperature: float = 0.0, **kwargs) -> ChatOpenAI:
     kwargs.setdefault("timeout", 300)
     kwargs.setdefault("max_tokens", 1200)
     kwargs.setdefault("max_retries", 1)
-    model = os.getenv("LLM_MODEL")
-    base_url = os.getenv("LLM_BASE_URL")
-    if not model:
-        raise RuntimeError(
-            f"LLM_MODEL est vide : créez {RACINE / '.env'} à partir de .env.example."
-        )
+    model = (os.getenv("LLM_MODEL") or "llama3.2:latest").strip()
+    base_url = (os.getenv("LLM_BASE_URL") or "http://localhost:11434/v1").strip()
     # Pour les modèles Qwen3 sur Ollama (/v1/chat/completions), `reasoning_effort="none"`
     # désactive le mode réflexion caché (qui consomme sinon le budget max_tokens et ralentit
     # l'inférence sur CPU) tout en préservant les capacités 8B de tool-calling et JSON structuré.

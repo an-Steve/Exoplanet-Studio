@@ -1502,7 +1502,9 @@ def render_assistant(df: pd.DataFrame, dataset_meta: dict) -> None:
     total_str = format_int(dataset_meta["rows"], lang)
 
     # Barre d'infos discrète en haut à droite : badge LangGraph & MCP en petit + modèle & thread_id
-    active_model = os.getenv("LLM_MODEL") or t("assistant_model_unconfigured", lang)
+    from llm import list_available_models  # noqa: PLC0415
+
+    active_model = os.getenv("LLM_MODEL") or "llama3.2:latest"
     short_tid = f"{st.session_state.thread_id[:12]}…"
     hero_html = render_cosmic_hero_html(
         title=t("assistant_title", lang),
@@ -1527,8 +1529,50 @@ def render_assistant(df: pd.DataFrame, dataset_meta: dict) -> None:
         unsafe_allow_html=True,
     )
 
-    # Barre d'outils locale : Nouvelle conversation et Historique
-    _, tb_new, tb_hist = st.columns([3.1, 1.15, 0.9])
+    # Barre d'outils locale : Sélecteur cliquable du modèle actif (Ollama par défaut), Nouvelle conversation et Historique
+    available_models = list_available_models()
+    if active_model not in available_models:
+        available_models = [active_model, *available_models]
+    model_badges = {
+        "llama3.2:latest": "Rapide · 3B (défaut Ollama)" if lang == "fr" else "Fast · 3B (Ollama default)",
+        "qwen2.5:1.5b": "Ultra-rapide · 1.5B" if lang == "fr" else "Ultra-fast · 1.5B",
+        "llama3.2:1b": "Ultra-rapide · 1B" if lang == "fr" else "Ultra-fast · 1B",
+        "gemma4:e2b": "Équilibré · E2B" if lang == "fr" else "Balanced · E2B",
+        "qwen3:8b": "Précision max · 8B" if lang == "fr" else "Max accuracy · 8B",
+    }
+
+    _, tb_model, tb_new, tb_hist = st.columns([1.65, 1.55, 1.15, 0.9])
+    with tb_model:
+        pop_label = f"Modèle : {active_model}" if lang == "fr" else f"Model: {active_model}"
+        with st.popover(pop_label, icon=":material/smart_toy:", use_container_width=True):
+            st.markdown(
+                "**Choisir le modèle IA (Ollama par défaut)**"
+                if lang == "fr"
+                else "**Choose AI Model (Ollama default)**"
+            )
+            st.caption(
+                f"Actif : `{active_model}`" if lang == "fr" else f"Active: `{active_model}`"
+            )
+            for m_name in available_models:
+                is_cur = m_name == active_model
+                desc = model_badges.get(m_name, "Ollama")
+                btn_lbl = f"{'✓ ' if is_cur else ''}{m_name} — {desc}"
+                if st.button(
+                    btn_lbl,
+                    type="primary" if is_cur else "secondary",
+                    use_container_width=True,
+                    key=f"assistant_pick_model_{m_name}",
+                ):
+                    if not is_cur:
+                        os.environ["LLM_MODEL"] = m_name
+                        os.environ.setdefault("LLM_BASE_URL", "http://localhost:11434/v1")
+                        os.environ.setdefault("LLM_API_KEY", "ollama")
+                        st.session_state["selected_llm_model"] = m_name
+                        _get_compiled_graph.clear()
+                        st.toast(
+                            f"Modèle activé : {m_name}" if lang == "fr" else f"Model activated: {m_name}"
+                        )
+                        st.rerun()
     with tb_new:
         if st.button(t("assistant_new_session", lang), use_container_width=True, key="btn_reset_chat"):
             _save_current_conversation()
