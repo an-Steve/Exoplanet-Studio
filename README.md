@@ -105,10 +105,16 @@ Invoke-WebRequest -Uri "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query
 
 ## 1. Conformité technique (Code & Données)
 
-* **Données & Corpus (`02_choix_des_donnees.md`) — Conforme**
-  * Dataset `data/exoplanets.csv` : **6 473 lignes** ($\ge 1\,000$), **17 colonnes numériques** ($\ge 3$), **7 catégorielles** ($\ge 2$), licence **NASA Open Data**.
-  * Corpus (`data/corpus/`) : **68 pages** ($\ge 20$), indexées dans `chroma_db/`.
-  * `fiche_choix_donnees.md` complétée avec le domaine, les sources et 3 exemples de questions.
+**Données & Corpus (`02_choix_des_donnees.md`) — Conforme ✓**
+
+| Critère | Exigence minimale | Valeur du projet | Statut |
+| --- | --- | --- | --- |
+| **Lignes du dataset** ([`data/exoplanets.csv`](data/exoplanets.csv)) | $\ge 1\,000$ | **6 473** exoplanètes confirmées | OK ✓ |
+| **Colonnes numériques** | $\ge 3$ | **17** colonnes numériques | OK ✓ |
+| **Colonnes catégorielles** | $\ge 2$ | **7** colonnes catégorielles | OK ✓ |
+| **Corpus documentaire** ([`data/corpus/`](data/corpus/)) | $\ge 20$ pages | **68 pages** (4 sources · indexées dans `chroma_db/`) | OK ✓ |
+| **Licence du dataset** | Licence ouverte | **NASA Open Data** (Domaine public) | OK ✓ |
+| **Fiche de choix** ([`fiche_choix_donnees.md`](fiche_choix_donnees.md)) | Domaine, sources, 3 questions | Complétée ([version PDF](fiche_choix_donnees.pdf)) | OK ✓ |
 
 ---
 
