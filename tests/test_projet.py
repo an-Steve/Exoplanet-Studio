@@ -1312,6 +1312,40 @@ def test_explorateur_dashboard_ia_complet():
     assert dash_temp["summary"]["missing_count"] == len(df) - len(s_eqt)
     assert "Valeurs manquantes exclues" in dash_temp["summary"]["missing_badge"]
 
+    # 4b. TEST COMPARAISON DE PLANÈTES (« Genere un graphique qui compare la taille des plantes » -> vraies planètes nommées)
+    q_cmp = "Genere un graphique qui compare la taille des plantes"
+    wiz_cmp = eng.analyze_prompt_for_wizard(q_cmp, df, df, lang="fr")
+    assert wiz_cmp["intent"] == "planet_compare" and wiz_cmp["primary_var"] == "pl_rade"
+    assert wiz_cmp["recommended_ids"][0] == "bar"
+    dash_cmp = eng.generate_explorer_dashboard(
+        df,
+        prompt=q_cmp,
+        selected_types=["auto"],
+        primary_var=wiz_cmp["primary_var"],
+        group_by=wiz_cmp["group_by"],
+        theme="dark",
+        lang="fr",
+    )
+    cmp_arts = dash_cmp["artifacts"]
+    assert cmp_arts[0]["chart_type"] == "bar" and cmp_arts[0]["spec"]["x"] == "pl_name"
+    assert cmp_arts[0]["spec"]["y"] == "pl_rade"
+    assert cmp_arts[0]["table_records"] and cmp_arts[0]["table_records"][0]["Planète"] == "V2376 Ori b"
+    sw_radar = eng.switch_spec_type(eng.ChartSpec.model_validate(cmp_arts[0]["spec"]), "radar")
+    radar_art = eng.build_chart_artifact(df, sw_radar, theme="dark", lang="fr")
+    assert radar_art["chart_type"] == "radar" and len(radar_art["fig"].data) == 5
+
+    # 4c. TEST CLASSEMENT CROISSANT (« plus proches »), PLURIEL (« types de planètes ») & ÉVOLUTION D'UNE MESURE
+    dash_close = eng.generate_explorer_dashboard(df, prompt="Top 10 des planètes les plus proches de la Terre", selected_types=["auto"], theme="dark", lang="fr")
+    assert dash_close["artifacts"][0]["spec"]["sort_asc"] is True
+    assert dash_close["artifacts"][0]["spec"]["top_n"] == 10
+    assert "Proxima Cen" in dash_close["artifacts"][0]["table_records"][0]["Planète"]
+
+    dash_ptypes = eng.generate_explorer_dashboard(df, prompt="Répartition des types de planètes", selected_types=["auto"], theme="dark", lang="fr")
+    assert dash_ptypes["intent"] == "share" and dash_ptypes["artifacts"][0]["spec"]["x"] == "planet_type"
+
+    dash_evol_rad = eng.generate_explorer_dashboard(df, prompt="Évolution de la taille des planètes au fil du temps", selected_types=["auto"], theme="dark", lang="fr")
+    assert dash_evol_rad["intent"] == "evolution" and dash_evol_rad["artifacts"][0]["chart_type"] == "line" and dash_evol_rad["artifacts"][0]["spec"]["y"] == "pl_rade"
+
     # 5. Export HTML avec couleurs & lectures + toast bas-droite + UI Récap / Exemples
     with tempfile.TemporaryDirectory() as tmpd:
         out_html = Path(tmpd) / "exp_temp.html"

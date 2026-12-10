@@ -633,15 +633,20 @@ class ChartSpec(BaseModel):
     title: str = Field(default="", description="Titre clair avec unités")
     clip_outliers: bool = Field(default=True, description="Tronque les valeurs extrêmes au-delà du 99e percentile")
     top_n: int = Field(default=10, ge=3, le=20, description="Plafond de catégories affichées (<= 20)")
+    sort_asc: bool = Field(default=False, description="Trie par ordre croissant (ex. plus petites / plus proches)")
     log_x: bool | None = Field(default=None)
     log_y: bool | None = Field(default=None)
 
     @model_validator(mode="after")
     def _validate_columns_and_types(self) -> "ChartSpec":
-        valid_cols = set(COLUMN_META.keys()) | {"corr"}
+        valid_cols = set(COLUMN_META.keys()) | {"corr", "pl_name"}
         if self.x not in valid_cols:
             raise ValueError(f"Colonne x inconnue ou non autorisée : {self.x}")
-        if self.x in FORBIDDEN_CAT_AXIS_COLS:
+        if self.x == "pl_name":
+            y_is_num = bool(self.y and self.y in COLUMN_META and COLUMN_META[self.y]["kind"] == "numeric")
+            if not ((self.chart_type == "bar" and y_is_num) or self.chart_type == "radar"):
+                raise ValueError(f"Colonne {self.x} interdite comme axe catégoriel (trop de modalités).")
+        elif self.x in FORBIDDEN_CAT_AXIS_COLS:
             raise ValueError(f"Colonne {self.x} interdite comme axe catégoriel (trop de modalités).")
         if self.y is not None and self.y not in COLUMN_META:
             raise ValueError(f"Colonne y inconnue : {self.y}")
@@ -649,11 +654,13 @@ class ChartSpec(BaseModel):
             if self.group_by not in COLUMN_META or self.group_by in FORBIDDEN_CAT_AXIS_COLS:
                 raise ValueError(f"Colonne group_by invalide : {self.group_by}")
 
-        x_kind = "corr" if self.x == "corr" else COLUMN_META[self.x]["kind"]
+        x_kind = "corr" if self.x == "corr" else ("identifier" if self.x == "pl_name" else COLUMN_META[self.x]["kind"])
         y_kind = COLUMN_META[self.y]["kind"] if self.y else None
 
         if self.chart_type == "histogram" and x_kind != "numeric":
             raise ValueError(f"Histogramme exige une colonne numérique (reçu {self.x} de type {x_kind}).")
+        if self.chart_type == "bar" and x_kind not in ("categorical", "temporal", "identifier"):
+            raise ValueError(f"Barres exige un axe catégoriel, temporel ou un classement borné (reçu {self.x}).")
         if self.chart_type == "scatter":
             if x_kind not in ("numeric", "temporal") or y_kind != "numeric":
                 raise ValueError("Nuage de points exige deux colonnes numériques (x et y).")
@@ -714,13 +721,13 @@ def _detect_intent_from_prompt(prompt: str) -> dict[str, Any]:
 
     vars_found: list[str] = []
     var_patterns: list[tuple[str, str]] = [
-        ("pl_eqt", r"\b(?:pl_eqt|temp[eé]rature\w*|chaud\w*|froid\w*|kelvin|thermiqu\w*|climat)\b"),
+        ("pl_eqt", r"\b(?:pl_eqt|temp[eé]rature\w*|chaud\w*|froid\w*|kelvin|thermiqu\w*|climat|brulant\w*|glace\w*)\b"),
         ("st_teff", r"\b(?:st_teff|temp[eé]rature\s+(?:de\s+l['’])?[eé]toile|stellaire)\b"),
-        ("pl_rade", r"\b(?:pl_rade|rayon\w*|taille\w*|radius|fulton)\b"),
-        ("pl_bmasse", r"\b(?:pl_bmasse|masse\w*|poids|mass)\b"),
+        ("pl_rade", r"\b(?:pl_rade|rayon\w*|taille\w*|radius|fulton|grand\w*|petit\w*|gros\w*|diametre\w*|size|big\w*|small\w*|large\w*|tiny)\b"),
+        ("pl_bmasse", r"\b(?:pl_bmasse|masse\w*|poids|mass|lourd\w*|leger\w*|massi\w*|heavy|light)\b"),
         ("pl_orbper", r"\b(?:pl_orbper|p[eé]riode\w*|orbite\w*|orbital\w*)\b"),
-        ("pl_insol", r"\b(?:pl_insol|insolation|flux|habitable|zone\s+habitable)\b"),
-        ("sy_dist_ly", r"\b(?:sy_dist|distance\w*|parsec|ann[eé]es?[- ]lumi[eè]re|proche\w*)\b"),
+        ("pl_insol", r"\b(?:pl_insol|insolation|flux|habitables?|zone\s+habitable)\b"),
+        ("sy_dist_ly", r"\b(?:sy_dist|distance\w*|parsec|ann[eé]es?[- ]lumi[eè]re|proche\w*|lointain\w*|eloign\w*|closest|near\w*)\b"),
         ("sy_vmag", r"\b(?:sy_vmag|magnitude|luminosit[eé]|brillance)\b"),
         ("pl_orbeccen", r"\b(?:pl_orbeccen|excentricit[eé]|eccentricity)\b"),
     ]
@@ -739,30 +746,48 @@ def _detect_intent_from_prompt(prompt: str) -> dict[str, Any]:
         group_by = "disc_facility"
     elif re.search(r"\b(?:disc_locale|espace|sol|space|ground)\b", fold):
         group_by = "disc_locale"
-    elif re.search(r"\b(?:star_class|type\s+d['’]etoile|spectral\w*|naine\w*)\b", fold):
+    elif re.search(r"\b(?:star_class|types?\s+d['’]etoiles?|spectral\w*|naine\w*)\b", fold):
         group_by = "star_class"
-    elif re.search(r"\b(?:planet_type|type\s+de\s+plan[eè]te|cat[eé]gorie\s+de\s+plan[eè]te|g[eé]ante|super[- ]terre)\b", fold):
+    elif re.search(r"\b(?:planet_type|types?\s+de\s+plan[eè]tes?|cat[eé]gories?\s+de\s+plan[eè]tes?|g[eé]antes?|super[- ]terres?|terrestres?|sous[- ]neptunes?)\b", fold):
         group_by = "planet_type"
 
     wants_time = bool(re.search(r"\b(?:disc_year|[eé]volution|ann[eé]e\w*|temps|chronolog\w*|historique|tendance|d[eé]couverte\w*\s+par\s+an)\b", fold))
     wants_corr = bool(re.search(r"\b(?:corr[eé]lation\w*|matrice|heatmap|lien\s+entre\s+toutes)\b", fold))
     wants_share = bool(re.search(r"\b(?:r[eé]partition|part\w*|proportion\w*|pourcentage|camembert|donut|circulaire)\b", fold))
-    wants_compare = bool(re.search(r"\b(?:compar\w*|versus|\bvs\b|relation|face\s+a|en\s+fonction)\b", fold))
+    wants_ranking = bool(
+        re.search(
+            r"\b(?:top\s*\d+|classement|palmares|record\w*|plus\s+(?:grand\w*|petit\w*|chaud\w*|froid\w*|massi\w*|lourd\w*|l[eé]g[eè]r\w*|proche\w*|lointain\w*))\b",
+            fold,
+        )
+    )
+    wants_compare = bool(re.search(r"\b(?:compar\w*|versus|\bvs\b|relation|face\s+a|en\s+fonction)\b", fold)) or wants_ranking
     wants_hierarchy = bool(re.search(r"\b(?:hi[eé]rarchie|treemap|arborescence)\b", fold))
     wants_radar = bool(re.search(r"\b(?:radar|profil\s+de\s+plan[eè]te|plusieurs\s+plan[eè]tes)\b", fold))
     wants_candle = bool(re.search(r"\b(?:chandelier|candlestick|bougie)\b", fold))
+    wants_planet_entity = bool(
+        re.search(
+            r"\b(?:exoplan[eè]tes?|plan[eè]tes?|plantes?|mondes?|top\s*\d+|classement|"
+            r"plus\s+(?:grand\w*|petit\w*|chaud\w*|froid\w*|massi\w*|lourd\w*|l[eé]g[eè]r\w*|proche\w*|lointain\w*))\b",
+            fold,
+        )
+    )
+    sort_asc = bool(re.search(r"\b(?:plus\s+(?:petit\w*|froid\w*|proche\w*|faible\w*|l[eé]g[eè]r\w*)|minimum|closest|smallest|coldest)\b", fold))
+    top_m = re.search(r"\btop\s*(\d{1,2})\b", fold)
+    top_n = max(3, min(20, int(top_m.group(1)))) if top_m else 12
 
     # Intention principale
     if wants_corr:
         intent = "correlation"
-    elif wants_time and not vars_found:
+    elif wants_time and (not vars_found or (len(vars_found) == 1 and not wants_compare)):
         intent = "evolution"
     elif wants_share and group_by and not vars_found:
         intent = "share"
-    elif group_by and not vars_found:
+    elif group_by and (not vars_found or (len(vars_found) == 1 and wants_compare)):
         intent = "category_compare"
     elif len(vars_found) >= 2 and (wants_compare or not wants_share):
         intent = "relation"
+    elif len(vars_found) == 1 and not group_by and (wants_compare or wants_radar or wants_ranking) and wants_planet_entity:
+        intent = "planet_compare"
     elif vars_found:
         intent = "distribution"
     else:
@@ -777,9 +802,12 @@ def _detect_intent_from_prompt(prompt: str) -> dict[str, Any]:
         "wants_time": wants_time,
         "wants_corr": wants_corr,
         "wants_share": wants_share,
+        "wants_compare": wants_compare,
         "wants_hierarchy": wants_hierarchy,
         "wants_radar": wants_radar,
         "wants_candle": wants_candle,
+        "sort_asc": sort_asc,
+        "top_n": top_n,
     }
 
 
@@ -814,7 +842,50 @@ def analyze_prompt_for_wizard(
     recommended: list[dict[str, str]] = []
     discouraged: dict[str, str] = {}
 
-    if intent == "distribution" and pvar:
+    if intent == "planet_compare" and pvar:
+        n_val = _fmt_int(_valid_count(pvar), lang)
+        p_lbl = col_name_pretty(pvar, lang, with_unit=False)
+        understood = (
+            f"Comparison of exoplanets by {p_lbl.lower()} (`{pvar}`) — {n_val} measured planets out of {_fmt_int(total_n, lang)}"
+            if is_en
+            else f"Comparaison des exoplanètes selon leur {p_lbl.lower()} (`{pvar}`) — {n_val} planètes mesurées sur {_fmt_int(total_n, lang)}"
+        )
+        recommended = [
+            {
+                "id": "bar",
+                "reason": (
+                    f"Directly compares named exoplanets (Top 12) with their exact {p_lbl.lower()} values and Earth reference."
+                    if is_en
+                    else f"Compare directement les noms de planètes (Top 12) avec leurs valeurs exactes de {p_lbl.lower()} et le repère Terre."
+                ),
+            },
+            {
+                "id": "box",
+                "reason": (
+                    "Compares medians, quartiles, and extremes across planet types."
+                    if is_en
+                    else "Compare les médianes, quartiles et extrêmes par type de planète."
+                ),
+            },
+            {
+                "id": "radar",
+                "reason": (
+                    "Compares multi-variable profiles across representative planets."
+                    if is_en
+                    else "Compare le profil multi-critères de plusieurs planètes."
+                ),
+            },
+        ]
+        discouraged = {
+            "donut": "Not suited for comparing numeric values across planets." if is_en else "Déconseillé pour comparer une valeur numérique entre planètes.",
+            "treemap": "Better suited for categorical hierarchies." if is_en else "Peu adapté à une comparaison numérique directe entre planètes.",
+        }
+        auto_expl = (
+            "Will generate a sorted Bar chart of named planets + a Box plot by planet type."
+            if is_en
+            else "Générera un graphique en Barres comparant des planètes nommées + une Boîte à moustaches par type de planète."
+        )
+    elif intent == "distribution" and pvar:
         n_val = _fmt_int(_valid_count(pvar), lang)
         p_lbl = col_name_pretty(pvar, lang, with_unit=False)
         understood = (
@@ -891,68 +962,106 @@ def analyze_prompt_for_wizard(
     elif intent in ("share", "category_compare"):
         cat_col = grp or "discoverymethod"
         c_lbl = col_name_pretty(cat_col, lang, False)
-        understood = (
-            f"You want to analyze exoplanets broken down by {c_lbl.lower()} (`{cat_col}`)."
-            if is_en
-            else f"Vous voulez analyser la répartition des exoplanètes par {c_lbl.lower()} (`{cat_col}`)."
-        )
-        if intent == "share":
+        if pvar and intent == "category_compare":
+            p_lbl = col_name_pretty(pvar, lang, False).lower()
+            understood = (
+                f"You want to compare {p_lbl} (`{pvar}`) by {c_lbl.lower()} (`{cat_col}`)."
+                if is_en
+                else f"Vous voulez comparer {p_lbl} (`{pvar}`) par {c_lbl.lower()} (`{cat_col}`)."
+            )
             recommended = [
                 {
-                    "id": "donut",
-                    "reason": "Highlights the share of each category (top 6 + Other)." if is_en else "Met en évidence la part relative de chaque catégorie (6 parts max + Autres).",
-                },
-                {
                     "id": "bar",
-                    "reason": "Allows exact sorted comparison of planet counts." if is_en else "Permet une comparaison exacte et triée des effectifs.",
+                    "reason": f"Compares median {p_lbl} across {c_lbl.lower()}." if is_en else f"Compare la médiane de {p_lbl} selon {c_lbl.lower()}.",
                 },
                 {
-                    "id": "treemap",
-                    "reason": "Visualizes hierarchical breakdown (e.g. method and locale)." if is_en else "Visualise la hiérarchie (ex. méthode puis lieu de découverte).",
+                    "id": "box",
+                    "reason": "Shows median, quartiles, and spread per category." if is_en else "Affiche médiane, quartiles et dispersion par catégorie.",
                 },
             ]
-            auto_expl = "Will generate a Donut (max 6 slices + Other) + sorted horizontal Bar chart." if is_en else "Générera un Donut (6 parts max + Autres) + Barres horizontales triées."
+            auto_expl = "Will generate a Bar chart + Box plot by category." if is_en else f"Générera un graphique en Barres + une Boîte à moustaches par {c_lbl.lower()}."
         else:
-            recommended = [
-                {
-                    "id": "bar",
-                    "reason": "Sorted bars make category ranking immediate to read." if is_en else "Les barres triées rendent le classement des catégories immédiatement lisible.",
-                },
-                {
-                    "id": "donut",
-                    "reason": "Shows each category's percentage share (max 6 + Other)." if is_en else "Affiche la part en pourcentage de chaque catégorie (6 parts max + Autres).",
-                },
-            ]
-            auto_expl = "Will generate sorted Bar chart + Donut chart with stable category colors." if is_en else "Générera un graphique en Barres triées + un Donut aux couleurs de catégories stables."
+            understood = (
+                f"You want to analyze exoplanets broken down by {c_lbl.lower()} (`{cat_col}`)."
+                if is_en
+                else f"Vous voulez analyser la répartition des exoplanètes par {c_lbl.lower()} (`{cat_col}`)."
+            )
+            if intent == "share":
+                recommended = [
+                    {
+                        "id": "donut",
+                        "reason": "Highlights the share of each category (top 6 + Other)." if is_en else "Met en évidence la part relative de chaque catégorie (6 parts max + Autres).",
+                    },
+                    {
+                        "id": "bar",
+                        "reason": "Allows exact sorted comparison of planet counts." if is_en else "Permet une comparaison exacte et triée des effectifs.",
+                    },
+                    {
+                        "id": "treemap",
+                        "reason": "Visualizes hierarchical breakdown (e.g. method and locale)." if is_en else "Visualise la hiérarchie (ex. méthode puis lieu de découverte).",
+                    },
+                ]
+                auto_expl = "Will generate a Donut (max 6 slices + Other) + sorted horizontal Bar chart." if is_en else "Générera un Donut (6 parts max + Autres) + Barres horizontales triées."
+            else:
+                recommended = [
+                    {
+                        "id": "bar",
+                        "reason": "Sorted bars make category ranking immediate to read." if is_en else "Les barres triées rendent le classement des catégories immédiatement lisible.",
+                    },
+                    {
+                        "id": "donut",
+                        "reason": "Shows each category's percentage share (max 6 + Other)." if is_en else "Affiche la part en pourcentage de chaque catégorie (6 parts max + Autres).",
+                    },
+                ]
+                auto_expl = "Will generate sorted Bar chart + Donut chart with stable category colors." if is_en else "Générera un graphique en Barres triées + un Donut aux couleurs de catégories stables."
         discouraged = {
             "histogram": "Histograms are for continuous numeric values, not categories." if is_en else "Déconseillé pour une variable catégorielle (réservé aux variables continues).",
             "scatter": "Scatter plots require two numeric axes." if is_en else "Déconseillé sans deux variables numériques.",
         }
     elif intent == "evolution":
-        understood = (
-            "You want to track how exoplanet discoveries evolved over time (`disc_year`)."
-            if is_en
-            else "Vous voulez visualiser l'évolution des découvertes d'exoplanètes dans le temps (`disc_year`)."
-        )
-        recommended = [
-            {
-                "id": "line",
-                "reason": "Clearly displays annual discovery growth and peak years." if is_en else "Montre clairement l'évolution annuelle et les pics de découvertes.",
-            },
-            {
-                "id": "area",
-                "reason": "Breaks down yearly evolution by discovery method." if is_en else "Décompose l'évolution annuelle par méthode de découverte.",
-            },
-            {
-                "id": "candlestick",
-                "reason": "Shows yearly open/close progression (previous vs current year) and extremes." if is_en else "Montre la progression annuelle (début/fin d'année, hausses/baisses) par période.",
-            },
-        ]
+        if pvar:
+            p_lbl = col_name_pretty(pvar, lang, False).lower()
+            understood = (
+                f"You want to track how {p_lbl} (`{pvar}`) evolved over discovery years (`disc_year`)."
+                if is_en
+                else f"Vous voulez suivre l'évolution de {p_lbl} (`{pvar}`) par année de découverte (`disc_year`)."
+            )
+            recommended = [
+                {
+                    "id": "line",
+                    "reason": f"Tracks annual median {p_lbl} over time." if is_en else f"Suit l'évolution annuelle de la médiane de {p_lbl}.",
+                },
+                {
+                    "id": "candlestick",
+                    "reason": "Shows annual Min, Q1, Median, Q3, and Max." if is_en else "Montre Min, Q1, Médiane, Q3 et Max chaque année.",
+                },
+            ]
+            auto_expl = f"Will generate a Line chart of {p_lbl} over time + Candlestick." if is_en else f"Générera une Courbe d'évolution de {p_lbl} + un Chandelier annuel."
+        else:
+            understood = (
+                "You want to track how exoplanet discoveries evolved over time (`disc_year`)."
+                if is_en
+                else "Vous voulez visualiser l'évolution des découvertes d'exoplanètes dans le temps (`disc_year`)."
+            )
+            recommended = [
+                {
+                    "id": "line",
+                    "reason": "Clearly displays annual discovery growth and peak years." if is_en else "Montre clairement l'évolution annuelle et les pics de découvertes.",
+                },
+                {
+                    "id": "area",
+                    "reason": "Breaks down yearly evolution by discovery method." if is_en else "Décompose l'évolution annuelle par méthode de découverte.",
+                },
+                {
+                    "id": "candlestick",
+                    "reason": "Shows yearly open/close progression (previous vs current year) and extremes." if is_en else "Montre la progression annuelle (début/fin d'année, hausses/baisses) par période.",
+                },
+            ]
+            auto_expl = "Will generate a Line chart of annual discoveries + Stacked Area by discovery method." if is_en else "Générera une Courbe d'évolution annuelle + une Aire empilée par méthode de découverte."
         discouraged = {
             "donut": "Not suited for chronological evolution across 30+ years." if is_en else "Déconseillé pour une évolution chronologique sur plus de 30 ans.",
             "radar": "Not suited for a time series evolution." if is_en else "Déconseillé pour une évolution dans le temps (réservé aux profils multi-variables).",
         }
-        auto_expl = "Will generate a Line chart of annual discoveries + Stacked Area by discovery method." if is_en else "Générera une Courbe d'évolution annuelle + une Aire empilée par méthode de découverte."
     elif intent == "correlation":
         understood = (
             "You want to explore correlations between planetary and stellar physical variables."
@@ -1004,8 +1113,11 @@ def analyze_prompt_for_wizard(
         "intent": intent,
         "understood": understood,
         "primary_var": default_var,
+        "has_explicit_var": bool(pvar),
         "secondary_var": svar,
         "group_by": default_group,
+        "sort_asc": bool(info.get("sort_asc", False)),
+        "top_n": int(info.get("top_n") or 12),
         "is_ambiguous": is_ambiguous,
         "recommended": recommended,
         "recommended_ids": [r["id"] for r in recommended],
@@ -1089,7 +1201,31 @@ def build_specs_from_wizard(
                 )
             )
         elif ct == "bar":
-            if intent in ("share", "category_compare", "evolution") or COLUMN_META[pvar]["kind"] != "numeric":
+            if intent == "planet_compare" and COLUMN_META[pvar]["kind"] == "numeric" and grp == "planet_type":
+                raw_specs.append(
+                    ChartSpec(
+                        chart_type="bar",
+                        x="pl_name",
+                        y=pvar,
+                        group_by="planet_type",
+                        top_n=int(info.get("top_n") or 12),
+                        sort_asc=bool(info.get("sort_asc", False)),
+                        clip_outliers=clip_outliers,
+                    )
+                )
+            elif intent == "category_compare" and info.get("has_explicit_var", False) and COLUMN_META[pvar]["kind"] == "numeric":
+                x_cat = grp if COLUMN_META[grp]["kind"] == "categorical" else "discoverymethod"
+                raw_specs.append(
+                    ChartSpec(
+                        chart_type="bar",
+                        x=x_cat,
+                        y=pvar,
+                        group_by=x_cat,
+                        top_n=12,
+                        clip_outliers=clip_outliers,
+                    )
+                )
+            elif intent in ("share", "category_compare", "evolution") or COLUMN_META[pvar]["kind"] != "numeric":
                 x_cat = grp if COLUMN_META[grp]["kind"] == "categorical" else "discoverymethod"
                 raw_specs.append(
                     ChartSpec(
@@ -1128,9 +1264,14 @@ def build_specs_from_wizard(
                 )
             )
         elif ct in ("line", "area", "candlestick"):
+            has_pvar_in_prompt = bool(info.get("has_explicit_var", bool(info.get("primary_var"))))
             y_target = (
                 pvar
-                if (intent == "distribution" and COLUMN_META[pvar]["kind"] == "numeric" and ct != "area")
+                if (
+                    ((intent == "distribution") or (intent == "evolution" and has_pvar_in_prompt))
+                    and COLUMN_META[pvar]["kind"] == "numeric"
+                    and ct != "area"
+                )
                 else None
             )
             g_col = grp if (ct == "area" and COLUMN_META[grp]["kind"] == "categorical") else ("discoverymethod" if ct == "area" else None)
@@ -1166,8 +1307,8 @@ def build_specs_from_wizard(
             raw_specs.append(
                 ChartSpec(
                     chart_type="radar",
-                    x=pvar if COLUMN_META[pvar]["kind"] == "numeric" else "pl_eqt",
-                    y=None,
+                    x="pl_name" if intent == "planet_compare" else (pvar if COLUMN_META[pvar]["kind"] == "numeric" else "pl_eqt"),
+                    y=pvar if (intent == "planet_compare" and COLUMN_META[pvar]["kind"] == "numeric") else None,
                     group_by="planet_type",
                     clip_outliers=clip_outliers,
                 )
@@ -1215,6 +1356,7 @@ def build_specs_from_wizard(
 INTENT_COMPATIBLE_TYPES: dict[str, tuple[str, ...]] = {
     "evolution": ("line", "area", "bar", "candlestick"),
     "distribution": ("histogram", "box"),
+    "planet_compare": ("bar", "box", "radar", "histogram"),
     "share": ("donut", "bar", "treemap"),
     "category_compare": ("bar", "donut", "treemap"),
     "relation": ("scatter", "heatmap", "box"),
@@ -1225,6 +1367,7 @@ INTENT_COMPATIBLE_TYPES: dict[str, tuple[str, ...]] = {
 _INTENT_DEFAULT_SPEC_BUILDER: dict[str, str] = {
     "evolution": "line",
     "distribution": "histogram",
+    "planet_compare": "bar",
     "share": "donut",
     "category_compare": "bar",
     "relation": "scatter",
@@ -1235,6 +1378,7 @@ _INTENT_DEFAULT_SPEC_BUILDER: dict[str, str] = {
 _INTENT_CONTEXT_FR: dict[str, str] = {
     "evolution": "une évolution dans le temps",
     "distribution": "une distribution de variable continue",
+    "planet_compare": "une comparaison de planètes",
     "share": "une répartition en parts",
     "category_compare": "une comparaison de catégories",
     "relation": "une relation entre deux variables",
@@ -1244,6 +1388,7 @@ _INTENT_CONTEXT_FR: dict[str, str] = {
 _INTENT_CONTEXT_EN: dict[str, str] = {
     "evolution": "a trend over time",
     "distribution": "a continuous distribution",
+    "planet_compare": "a planet comparison",
     "share": "a share breakdown",
     "category_compare": "a category comparison",
     "relation": "a relationship between two variables",
@@ -1282,6 +1427,8 @@ def verify_plan_coherence(
             cat = group_by if COLUMN_META.get(group_by, {}).get("kind") == "categorical" else "discoverymethod"
             return ChartSpec(chart_type="donut", x=cat, group_by=cat, top_n=MAX_DONUT_SLICES)
         if ideal_type == "bar":
+            if intent == "planet_compare" and COLUMN_META.get(primary_var, {}).get("kind") == "numeric":
+                return ChartSpec(chart_type="bar", x="pl_name", y=primary_var, group_by="planet_type", top_n=12, clip_outliers=clip_outliers)
             cat = group_by if COLUMN_META.get(group_by, {}).get("kind") == "categorical" else "discoverymethod"
             return ChartSpec(chart_type="bar", x=cat, group_by=cat, top_n=12)
         if ideal_type == "scatter":
@@ -1372,11 +1519,19 @@ def _describe_single_artifact_plain(art: dict[str, Any], lang: str = "fr") -> tu
         desc = f"{ct_lbl} de répartition par {x_name}" if not is_en else f"{ct_lbl} breakdown by {x_name}"
         why = "pour lire immédiatement la part de chaque catégorie" if not is_en else "to highlight each category's share"
     elif ct == "bar":
-        if y_name:
+        if x == "pl_name" and y_name:
+            desc = (
+                f"sorted bar chart comparing {y_name} across named exoplanets"
+                if is_en
+                else f"barres triées comparant {y_name} entre exoplanètes nommées"
+            )
+            why = "to compare named planets and their exact values" if is_en else "pour comparer directement des planètes nommées et leurs valeurs exactes"
+        elif y_name:
             desc = f"barres comparant la médiane de {y_name} par {x_name}"
+            why = "pour classer et comparer précisément les catégories" if not is_en else "to rank and compare categories precisely"
         else:
             desc = f"barres triées des effectifs par {x_name}" if not is_en else f"sorted bars by {x_name}"
-        why = "pour classer et comparer précisément les catégories" if not is_en else "to rank and compare categories precisely"
+            why = "pour classer et comparer précisément les catégories" if not is_en else "to rank and compare categories precisely"
     elif ct == "scatter":
         desc = f"{ct_lbl} croisant {x_name} et {y_name}"
         why = "pour observer la relation entre deux mesures continues" if not is_en else "to inspect the relationship between two numeric measures"
@@ -1429,7 +1584,13 @@ def build_plain_summary_and_recap(
     elif x0 == "corr":
         want_plain = "correlations between planetary and stellar physical parameters." if is_en else "les corrélations entre les paramètres physiques des exoplanètes et de leurs étoiles."
     elif first_art.get("chart_type") == "radar":
-        want_plain = "a multi-variable comparison across planet classes." if is_en else "la comparaison des profils physiques par type de planète."
+        if x0 == "pl_name":
+            want_plain = "a multi-variable comparison across named exoplanets." if is_en else "la comparaison des profils physiques de plusieurs exoplanètes nommées."
+        else:
+            want_plain = "a multi-variable comparison across planet classes." if is_en else "la comparaison des profils physiques par type de planète."
+    elif x0 == "pl_name" and y0 and str(y0) in COLUMN_META:
+        yn = col_name_pretty(str(y0), lang, False).lower()
+        want_plain = f"a comparison of {yn} across exoplanets." if is_en else f"la comparaison de {yn} entre exoplanètes."
     elif first_art.get("chart_type") == "scatter" and x0 in COLUMN_META and y0 and str(y0) in COLUMN_META:
         want_plain = (
             f"the relationship between {col_name_pretty(x0, lang, False).lower()} and {col_name_pretty(str(y0), lang, False).lower()}."
@@ -1668,7 +1829,10 @@ def switch_spec_type(spec: ChartSpec, new_type: str) -> ChartSpec:
     elif new_type == "heatmap":
         data.update({"x": "corr", "y": None, "group_by": None})
     elif new_type == "radar":
-        data.update({"x": "pl_eqt", "y": None, "group_by": "planet_type"})
+        if spec.x == "pl_name":
+            data.update({"x": "pl_name", "y": spec.y or "pl_rade", "group_by": "planet_type"})
+        else:
+            data.update({"x": "pl_eqt", "y": None, "group_by": "planet_type"})
 
     return ChartSpec.model_validate(data)
 
@@ -1875,7 +2039,7 @@ def build_chart_artifact(
         )
         col_fr = col_name_pretty(col, lang, False).lower()
         reading_marked = (
-            f"La {col_fr} médiane est de **{_fmt_num(med, lang)}{unit_sp}** (**n = {_fmt_int(n_valid, lang)}** sur {_fmt_int(total_n, lang)}) ; "
+            f"La valeur médiane de {col_fr} est de **{_fmt_num(med, lang)}{unit_sp}** (**n = {_fmt_int(n_valid, lang)}** sur {_fmt_int(total_n, lang)}) ; "
             f"**50 %** des planètes se situent entre **{_fmt_num(q1, lang)}{unit_sp}** et **{_fmt_num(q3, lang)}{unit_sp}**{outlier_suffix}."
         )
         reading_text, reading_parts = _parse_bold_parts(reading_marked)
@@ -2046,7 +2210,102 @@ def build_chart_artifact(
     elif ct == "bar":
         x_col = spec.x
         y_col = spec.y if (spec.y and COLUMN_META[spec.y]["kind"] == "numeric") else None
-        if x_col == "disc_year":
+        if x_col == "pl_name" and y_col is not None:
+            meta_y = COLUMN_META[y_col]
+            unit = meta_y.get("unit") or ""
+            unit_sp = f" {unit}" if unit else ""
+            grp_col = spec.group_by if (spec.group_by and spec.group_by in df.columns) else (
+                "planet_type" if "planet_type" in df.columns else None
+            )
+            cols_need = ["pl_name", y_col] + ([grp_col] if grp_col else [])
+            sub = df[cols_need].dropna(subset=["pl_name", y_col]).copy()
+            sub[y_col] = pd.to_numeric(sub[y_col], errors="coerce")
+            sub = sub.dropna(subset=[y_col])
+            if meta_y.get("log_preferred"):
+                sub = sub[sub[y_col] > 0]
+            n_valid = len(sub)
+            if n_valid == 0:
+                raise ValueError(f"Aucune donnée valide pour {y_col}.")
+            n_show = max(3, min(int(spec.top_n), 20))
+            top_df = sub.sort_values(y_col, ascending=bool(spec.sort_asc)).drop_duplicates(subset=["pl_name"]).head(n_show)
+            names = top_df["pl_name"].astype(str).tolist()
+            vals = top_df[y_col].to_numpy(dtype=np.float64)
+            if meta_y.get("is_temperature"):
+                v_min, v_max = float(vals.min()), float(vals.max())
+                colors = [_temp_value_to_hex(float(v), v_min, v_max) for v in vals]
+            elif grp_col:
+                colors = [get_category_color(str(g), idx) for idx, g in enumerate(top_df[grp_col].astype(str))]
+            else:
+                colors = [tk["accent"] if idx == 0 else tk["band_line"] for idx in range(len(names))]
+
+            hover_grp = (
+                top_df[grp_col].astype(str).tolist()[::-1]
+                if grp_col
+                else ["" for _ in names]
+            )
+            fig.add_trace(
+                go.Bar(
+                    x=vals[::-1],
+                    y=names[::-1],
+                    orientation="h",
+                    marker_color=colors[::-1],
+                    customdata=hover_grp,
+                    text=[f"{_fmt_num(float(v), lang)}{unit_sp}" for v in vals[::-1]],
+                    textposition="outside",
+                    cliponaxis=False,
+                    name=col_name_pretty(y_col, lang, True),
+                    hovertemplate=(
+                        f"<b>%{{y}}</b><br>{col_name_pretty(y_col, lang, False)} : %{{x:.3g}}{unit_sp}"
+                        + ("<br>%{customdata}" if grp_col else "")
+                        + "<extra></extra>"
+                    ),
+                )
+            )
+            if meta_y.get("earth_ref") is not None and meta_y["earth_ref"] <= float(vals.max()) * 1.1:
+                fig.add_vline(
+                    x=meta_y["earth_ref"],
+                    line_width=1.8,
+                    line_dash="dash",
+                    line_color="#10b981",
+                    annotation_text=meta_y["earth_label_en"] if is_en else meta_y["earth_label_fr"],
+                    annotation_position="top right",
+                    annotation_font_color="#10b981",
+                )
+            y_lbl_plain = col_name_pretty(y_col, lang, False).lower()
+            order_word = ("plus faibles" if not is_en else "lowest") if spec.sort_asc else ("Top" if not is_en else "Top")
+            title = title or (
+                f"{'Lowest' if spec.sort_asc else 'Top'} {len(names)} exoplanets by {y_lbl_plain}"
+                if is_en
+                else (
+                    f"{len(names)} exoplanètes aux plus faibles {y_lbl_plain} ({meta_y.get('unit') or ''})"
+                    if spec.sort_asc and meta_y.get("unit")
+                    else (
+                        f"{len(names)} exoplanètes — plus faibles {y_lbl_plain}"
+                        if spec.sort_asc
+                        else f"Top {len(names)} exoplanètes — {col_name_pretty(y_col, lang, True)}"
+                    )
+                )
+            )
+            fig.update_layout(
+                xaxis_title=col_name_pretty(y_col, lang, True),
+                yaxis_title="Exoplanète" if not is_en else "Exoplanet",
+                showlegend=False,
+            )
+            med_all = float(sub[y_col].median())
+            second_part = (
+                f", devant **{names[1]}** (**{_fmt_num(float(vals[1]), lang)}{unit_sp}**)"
+                if len(names) > 1
+                else ""
+            )
+            reading_text, reading_parts = _parse_bold_parts(
+                f"**{names[0]}** arrive en tête avec **{_fmt_num(float(vals[0]), lang)}{unit_sp}**{second_part} "
+                f"(médiane globale : **{_fmt_num(med_all, lang)}{unit_sp}** sur **n = {_fmt_int(n_valid, lang)}** planètes)."
+            )
+            table_cols_map = {"pl_name": "Planète" if not is_en else "Planet", y_col: col_name_pretty(y_col, lang, True)}
+            if grp_col:
+                table_cols_map[grp_col] = col_name_pretty(grp_col, lang, False)
+            table_df = top_df[list(table_cols_map.keys())].rename(columns=table_cols_map)
+        elif x_col == "disc_year":
             sub = df[["disc_year"] + ([y_col] if y_col else [])].dropna()
             n_valid = len(sub)
             if y_col:
@@ -2284,7 +2543,9 @@ def build_chart_artifact(
                 )
                 .sort_values("disc_year")
             )
-            agg = agg[agg["n"] >= 3]
+            agg_filtered = agg[agg["n"] >= 3]
+            if not agg_filtered.empty:
+                agg = agg_filtered
             fig.add_trace(
                 go.Candlestick(
                     x=agg["disc_year"],
@@ -2485,6 +2746,8 @@ def build_chart_artifact(
             legend_title_text=col_name_pretty(color_col, lang, False),
         )
         corr_r = float(np.corrcoef(np.log10(sub_plot[x_col]) if use_log_x else sub_plot[x_col], np.log10(sub_plot[y_col]) if use_log_y else sub_plot[y_col])[0, 1]) if len(sub_plot) >= 3 else 0.0
+        if not np.isfinite(corr_r):
+            corr_r = 0.0
         out_txt = f" ; **{_fmt_int(masked_outliers, lang)}** extrêmes masqués" if masked_outliers > 0 else ""
         u_x = f" {meta_x.get('unit')}" if meta_x.get("unit") else ""
         u_y = f" {meta_y.get('unit')}" if meta_y.get("unit") else ""
@@ -2556,35 +2819,67 @@ def build_chart_artifact(
     # 10. RADAR (comparaison normalisée des profils types de planètes ou planètes représentatives)
     elif ct == "radar":
         axes_cols = [c for c in ["pl_eqt", "pl_rade", "pl_bmasse", "pl_orbper", "st_teff"] if c in df.columns]
-        sub = df[["planet_type"] + axes_cols].dropna().copy()
-        n_valid = len(sub)
-        meds = sub.groupby("planet_type", observed=False)[axes_cols].median()
-        norm = meds.copy()
-        for c in axes_cols:
-            c_min, c_max = float(norm[c].min()), float(norm[c].max())
-            norm[c] = (norm[c] - c_min) / max(1e-9, c_max - c_min) * 100.0
-        theta_labels = [col_name_pretty(c, lang, False) for c in axes_cols]
-        theta_closed = theta_labels + [theta_labels[0]]
-        for idx_p, (ptype, row) in enumerate(norm.iterrows()):
-            r_vals = [float(row[c]) for c in axes_cols]
-            r_closed = r_vals + [r_vals[0]]
-            col_hex = get_category_color(str(ptype), idx_p)
-            fig.add_trace(
-                go.Scatterpolar(
-                    r=r_closed,
-                    theta=theta_closed,
-                    fill="toself",
-                    name=str(ptype),
-                    line={"color": col_hex, "width": 2},
-                    opacity=0.65,
+        if spec.x == "pl_name" and "pl_name" in df.columns:
+            sort_col = spec.y if (spec.y and spec.y in axes_cols) else "pl_rade"
+            sub = df[["pl_name"] + axes_cols].dropna().copy()
+            n_valid = len(sub)
+            top_p = sub.sort_values(sort_col, ascending=False).drop_duplicates(subset=["pl_name"]).head(5).set_index("pl_name")
+            norm = top_p.copy()
+            for c in axes_cols:
+                c_min, c_max = float(norm[c].min()), float(norm[c].max())
+                norm[c] = (norm[c] - c_min) / max(1e-9, c_max - c_min) * 100.0
+            theta_labels = [col_name_pretty(c, lang, False) for c in axes_cols]
+            theta_closed = theta_labels + [theta_labels[0]]
+            for idx_p, (pname, row) in enumerate(norm.iterrows()):
+                r_vals = [float(row[c]) for c in axes_cols]
+                r_closed = r_vals + [r_vals[0]]
+                col_hex = get_category_color(str(pname), idx_p)
+                fig.add_trace(
+                    go.Scatterpolar(
+                        r=r_closed,
+                        theta=theta_closed,
+                        fill="toself",
+                        name=str(pname),
+                        line={"color": col_hex, "width": 2},
+                        opacity=0.65,
+                    )
                 )
+            title = title or ("Profil comparé de 5 exoplanètes (indices normalisés 0–100)" if not is_en else "Compared profiles of 5 exoplanets (normalized 0–100)")
+            fig.update_layout(polar={"radialaxis": {"visible": True, "range": [0, 100]}}, showlegend=True)
+            reading_text, reading_parts = _parse_bold_parts(
+                f"Profils normalisés (0–100) comparant **{len(norm)}** exoplanètes nommées (**{', '.join(norm.index.astype(str).tolist()[:3])}…**) sur **n = {_fmt_int(n_valid, lang)}** planètes complètes."
             )
-        title = title or "Profil comparé des types de planètes (indices normalisés 0–100)"
-        fig.update_layout(polar={"radialaxis": {"visible": True, "range": [0, 100]}}, showlegend=True)
-        reading_text, reading_parts = _parse_bold_parts(
-            f"Profils médians normalisés (0–100) comparant **{len(norm)}** types de planètes sur **n = {_fmt_int(n_valid, lang)}** planètes complètes."
-        )
-        table_df = meds.round(2).reset_index()
+            table_df = top_p.round(2).reset_index().rename(columns={"pl_name": "Planète" if not is_en else "Planet"})
+        else:
+            sub = df[["planet_type"] + axes_cols].dropna().copy()
+            n_valid = len(sub)
+            meds = sub.groupby("planet_type", observed=False)[axes_cols].median()
+            norm = meds.copy()
+            for c in axes_cols:
+                c_min, c_max = float(norm[c].min()), float(norm[c].max())
+                norm[c] = (norm[c] - c_min) / max(1e-9, c_max - c_min) * 100.0
+            theta_labels = [col_name_pretty(c, lang, False) for c in axes_cols]
+            theta_closed = theta_labels + [theta_labels[0]]
+            for idx_p, (ptype, row) in enumerate(norm.iterrows()):
+                r_vals = [float(row[c]) for c in axes_cols]
+                r_closed = r_vals + [r_vals[0]]
+                col_hex = get_category_color(str(ptype), idx_p)
+                fig.add_trace(
+                    go.Scatterpolar(
+                        r=r_closed,
+                        theta=theta_closed,
+                        fill="toself",
+                        name=str(ptype),
+                        line={"color": col_hex, "width": 2},
+                        opacity=0.65,
+                    )
+                )
+            title = title or "Profil comparé des types de planètes (indices normalisés 0–100)"
+            fig.update_layout(polar={"radialaxis": {"visible": True, "range": [0, 100]}}, showlegend=True)
+            reading_text, reading_parts = _parse_bold_parts(
+                f"Profils médians normalisés (0–100) comparant **{len(norm)}** types de planètes sur **n = {_fmt_int(n_valid, lang)}** planètes complètes."
+            )
+            table_df = meds.round(2).reset_index()
 
     # 11. TREEMAP (hiérarchie sur 2 niveaux catégoriels <= 10 chacun)
     elif ct == "treemap":
@@ -2660,9 +2955,9 @@ def generate_explorer_dashboard(
     *,
     prompt: str,
     selected_types: list[str],
-    primary_var: str = "pl_eqt",
+    primary_var: str | None = None,
     secondary_var: str | None = None,
-    group_by: str = "planet_type",
+    group_by: str | None = None,
     clip_outliers: bool = True,
     theme: str = "dark",
     lang: str = "fr",
@@ -2680,13 +2975,16 @@ def generate_explorer_dashboard(
     wiz = analyze_prompt_for_wizard(prompt, df, df, lang=lang)
     explicit_choices = [c for c in (selected_types or []) if c in CHART_TYPE_LABELS_FR and c != "auto"]
     user_explicit = bool(explicit_choices)
+    eff_pvar = primary_var if (primary_var and primary_var in COLUMN_META) else wiz["primary_var"]
+    eff_svar = secondary_var if (secondary_var and secondary_var in COLUMN_META) else wiz.get("secondary_var")
+    eff_grp = group_by if (group_by and group_by in COLUMN_META) else wiz["group_by"]
 
     plan = build_specs_from_wizard(
         prompt=prompt,
         selected_types=selected_types,
-        primary_var=primary_var,
-        secondary_var=secondary_var,
-        group_by=group_by,
+        primary_var=eff_pvar,
+        secondary_var=eff_svar,
+        group_by=eff_grp,
         clip_outliers=clip_outliers,
         lang=lang,
         wizard_info=wiz,
@@ -2695,9 +2993,9 @@ def generate_explorer_dashboard(
         intent=wiz["intent"],
         specs=plan.specs,
         user_explicit=user_explicit,
-        primary_var=primary_var,
-        secondary_var=secondary_var,
-        group_by=group_by,
+        primary_var=eff_pvar,
+        secondary_var=eff_svar,
+        group_by=eff_grp,
         clip_outliers=clip_outliers,
         lang=lang,
     )

@@ -41,7 +41,12 @@ _STOPWORDS_FR_EN = {
     "sur", "dans", "pour", "par", "avec", "sans", "comment", "pourquoi", "quel", "quelle",
     "quels", "quelles", "parle", "moi", "explique", "dis", "montre", "que", "qui",
     "what", "is", "are", "the", "a", "an", "of", "in", "on", "to", "for", "about",
-    "tell", "me", "explain", "how", "why", "planete", "planète", "planet", "phenomene", "phénomène",
+    "tell", "me", "explain", "how", "why", "planete", "planète", "planetes", "planètes",
+    "planet", "planets", "phenomene", "phénomène", "ressemble", "forme", "composition",
+    "structure", "difference", "différence", "entre", "image", "photo", "illustration",
+    "genere", "génère", "donne", "fait", "etre", "être", "avoir", "peut", "comme",
+    "aussi", "plus", "moins", "grand", "grande", "petit", "petite", "systeme", "système",
+    "solaire", "solar", "espace", "space", "astronomie", "astronomy", "universe", "univers",
 }
 _FR_TO_EN_ASTRO = {
     "éclipse": "eclipse",
@@ -56,18 +61,39 @@ _FR_TO_EN_ASTRO = {
     "saturne": "saturn",
     "jupiter": "jupiter",
     "vénus": "venus",
+    "venus": "venus",
     "mercure": "mercury",
+    "uranus": "uranus",
+    "neptune": "neptune",
+    "pluton": "pluto",
+    "exoplanète": "exoplanet",
+    "exoplanètes": "exoplanet",
+    "étoile": "star",
+    "étoiles": "star",
     "trou": "black",
     "noir": "hole",
     "galaxie": "galaxy",
     "nébuleuse": "nebula",
     "comète": "comet",
     "astéroïde": "asteroid",
+    "météorite": "meteorite",
+    "supernova": "supernova",
+    "pulsar": "pulsar",
+    "quasar": "quasar",
+    "aurore": "aurora",
+    "anneaux": "rings",
     "gravité": "gravity",
     "orbite": "orbit",
     "ombre": "umbra",
     "pénombre": "penumbra",
+    "transit": "transit",
+    "habitable": "habitable",
+    "télescope": "telescope",
 }
+_PHOTO_NOISE_HINTS = (
+    "diagram", "schema", "schéma", "chart", "graph", "logo", "icon", "flag",
+    "coat of arms", "signature", "book cover", "portrait", "map of", "svg",
+)
 
 
 def _strip_html_tags(raw: str) -> str:
@@ -212,6 +238,7 @@ def _search_wikimedia_commons(
         except Exception:  # noqa: BLE001
             continue
 
+        candidates: list[tuple[int, dict[str, Any]]] = []
         for page in pages.values():
             title = str(page.get("title") or "")
             infos = page.get("imageinfo") or []
@@ -231,16 +258,44 @@ def _search_wikimedia_commons(
                 continue
 
             # Vérification de pertinence (titre + description cohérents avec le sujet)
-            haystack = f"{title} {desc}".lower()
+            title_low = title.lower()
+            desc_low = desc.lower()
+            haystack = f"{title_low} {desc_low}"
             if subject_tokens and not any(tok in haystack for tok in subject_tokens):
                 continue
 
             looks_like_diagram = any(h in haystack for h in diagram_hints) or mime == "image/svg+xml"
             if want_diagram and not looks_like_diagram:
                 continue
-            if not want_diagram and mime == "image/svg+xml":
-                # Pour la section photo, privilégier une vraie photographie plutôt qu'un SVG
-                continue
+            if not want_diagram:
+                if mime == "image/svg+xml" or any(h in title_low for h in _PHOTO_NOISE_HINTS):
+                    continue
+
+            score = sum(3 for tok in subject_tokens if tok in title_low) + sum(1 for tok in subject_tokens if tok in desc_low)
+            if not want_diagram and mime == "image/jpeg":
+                score += 2
+            if int(ii.get("width") or 0) >= 400 and int(ii.get("height") or 0) >= 300:
+                score += 1
+            candidates.append(
+                (
+                    score,
+                    {
+                        "title": title,
+                        "desc": desc,
+                        "lic": lic,
+                        "desc_url": desc_url,
+                        "img_url": img_url,
+                    },
+                )
+            )
+
+        candidates.sort(key=lambda pair: pair[0], reverse=True)
+        for _score, cand in candidates:
+            title = cand["title"]
+            desc = cand["desc"]
+            lic = cand["lic"]
+            desc_url = cand["desc_url"]
+            img_url = cand["img_url"]
 
             fallback_cap = title.replace("File:", "").rsplit(".", 1)[0].replace("_", " ")
             caption_clean = _clean_caption(desc, fallback_cap)
@@ -297,18 +352,28 @@ def _search_nasa_images(queries: list[str], subject_tokens: list[str]) -> dict[s
         except Exception:  # noqa: BLE001
             continue
 
+        scored_items: list[tuple[int, dict[str, Any], str, str, str, str]] = []
         for item in items:
             data = (item.get("data") or [{}])[0]
             title = str(data.get("title") or "").strip()
             desc = _strip_html_tags(str(data.get("description") or ""))
             nasa_id = str(data.get("nasa_id") or "").strip()
-            haystack = f"{title} {desc}".lower()
+            title_low = title.lower()
+            desc_low = desc.lower()
+            haystack = f"{title_low} {desc_low}"
             if subject_tokens and not any(tok in haystack for tok in subject_tokens):
+                continue
+            if any(h in title_low for h in _PHOTO_NOISE_HINTS):
                 continue
             links = item.get("links") or []
             href = next((str(lk.get("href") or "") for lk in links if lk.get("href")), "")
             if not href:
                 continue
+            score = sum(3 for tok in subject_tokens if tok in title_low) + sum(1 for tok in subject_tokens if tok in desc_low)
+            scored_items.append((score, item, title, desc, nasa_id, href))
+
+        scored_items.sort(key=lambda x: x[0], reverse=True)
+        for _score, _item, title, desc, nasa_id, href in scored_items:
             try:
                 img_resp = requests.get(href, headers=_HTTP_HEADERS, timeout=5.0)
                 if img_resp.status_code != 200 or len(img_resp.content) < 2000:
@@ -376,9 +441,35 @@ def _generate_ai_fallback_image(topic_id: str, question: str) -> dict[str, Any]:
     else:
         from media_sources import _render_procedural_astronomy  # noqa: PLC0415
 
-        style = "mars" if topic_id == "mars" else ("moon" if topic_id == "lune" else "ocean")
-        png_bytes = _render_procedural_astronomy(style, seed_key=topic_id or question[:30], width=width, height=height)
-        caption = f"Illustration synthétique illustrant le sujet « {question[:72]} »."
+        q_low = f"{topic_id} {question}".lower()
+        if any(k in q_low for k in ("saturn", "saturne", "anneau", "ring")):
+            style = "saturn"
+        elif any(k in q_low for k in ("jupiter", "gazeuse", "gas giant", "géante")):
+            style = "gas"
+        elif "mars" in q_low:
+            style = "mars"
+        elif any(k in q_low for k in ("lune", "moon", "mercure", "mercury", "cratère", "crater")):
+            style = "moon"
+        elif any(k in q_low for k in ("vénus", "venus")):
+            style = "venus"
+        elif any(k in q_low for k in ("neptune", "uranus", "glace", "ice")):
+            style = "ice"
+        elif any(k in q_low for k in ("trou noir", "black hole", "accrétion", "horizon")):
+            style = "black_hole"
+        elif any(k in q_low for k in ("soleil", "sun", "étoile", "star", "couronne")):
+            style = "sun"
+        elif any(k in q_low for k in ("nébuleuse", "nebula", "galaxie", "galaxy", "supernova", "voie lactée")):
+            style = "nebula"
+        elif "transit" in q_low:
+            style = "transit"
+        elif any(k in q_low for k in ("lave", "lava", "volcan", "brûlant", "inferno")):
+            style = "lava"
+        elif any(k in q_low for k in ("naine rouge", "red dwarf", "trappist", "proxima")):
+            style = "red_dwarf_planet"
+        else:
+            style = "ocean"
+        png_bytes = _render_procedural_astronomy(style, seed_key=f"{topic_id}:{style}:{question[:30]}", width=width, height=height)
+        caption = f"Illustration synthétique ({style}) illustrant le sujet « {question[:72]} »."
         return {
             "kind": "ai_image",
             "bytes": png_bytes,
