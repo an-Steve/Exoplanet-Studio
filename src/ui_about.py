@@ -335,23 +335,138 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
     root_dir = Path(__file__).resolve().parent.parent
     chroma_ok = (root_dir / "chroma_db" / "chroma.sqlite3").exists()
     fiche_ok = (root_dir / "fiche_choix_donnees.md").exists()
-    if lang == "fr":
-        st.subheader("1. Conformité technique (Code & Données)")
-        st.success(
-            "**Données & Corpus (`02_choix_des_donnees.md`) — Conforme**\n"
-            f"- **Dataset `data/exoplanets.csv`** : **{format_int(meta['rows'], lang)} lignes** (≥ 1 000), "
-            f"**{n_num} colonnes numériques** (≥ 3), **{n_cat} catégorielles** (≥ 2), licence **NASA Open Data**.\n"
-            f"- **Corpus (`data/corpus/`)** : **68 pages** (≥ 20), indexées dans `chroma_db/` ({'présente' if chroma_ok else 'à générer'}).\n"
-            f"- **`fiche_choix_donnees.md`** : {'complétée avec le domaine, les sources et 3 exemples de questions.' if fiche_ok else 'manquante.'}"
+    github_repo_url = "https://github.com/an-Steve/Exoplanet-Studio"
+    github_csv_url = f"{github_repo_url}/blob/main/data/exoplanets.csv"
+    github_corpus_url = f"{github_repo_url}/tree/main/data/corpus"
+    github_fiche_url = f"{github_repo_url}/blob/main/fiche_choix_donnees.md"
+
+    is_fr = lang == "fr"
+    st.subheader(
+        "1. Conformité technique (Code & Données)"
+        if is_fr
+        else "1. Technical Compliance (Code & Data)"
+    )
+
+    st.markdown(
+        f"""
+<div class="sources-strip" style="margin-bottom: 12px;">
+  <span class="sci-badge">{"Données & Corpus (02_choix_des_donnees.md) — Conforme ✓" if is_fr else "Data & Corpus (02_choix_des_donnees.md) — Compliant ✓"}</span>
+  <span class="sci-badge secondary">{"Licence : NASA Open Data (Domaine public)" if is_fr else "License: NASA Open Data (Public Domain)"}</span>
+  <span class="sci-badge secondary">{"Indexation : chroma_db/ prête ✓" if (is_fr and chroma_ok) else ("Index: chroma_db/ ready ✓" if chroma_ok else "chroma_db/")}</span>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+    # 4 cartes KPI de conformité
+    comp_cards = (
+        (
+            "Lignes du dataset" if is_fr else "Dataset rows",
+            f"{format_int(meta['rows'], lang)} (≥ 1 000)",
+            "Exigence minimale : ≥ 1 000 lignes dans data/exoplanets.csv" if is_fr else "Minimum requirement: ≥ 1,000 rows in data/exoplanets.csv",
+        ),
+        (
+            "Colonnes numériques" if is_fr else "Numeric columns",
+            f"{n_num} (≥ 3)",
+            "Exigence minimale : ≥ 3 colonnes numériques" if is_fr else "Minimum requirement: ≥ 3 numeric columns",
+        ),
+        (
+            "Colonnes catégorielles" if is_fr else "Categorical columns",
+            f"{n_cat} (≥ 2)",
+            "Exigence minimale : ≥ 2 colonnes catégorielles" if is_fr else "Minimum requirement: ≥ 2 categorical columns",
+        ),
+        (
+            "Corpus documentaire RAG" if is_fr else "RAG Document Corpus",
+            f"68 {'pages' if is_fr else 'pages'} (≥ 20)",
+            "4 documents indexés dans chroma_db/" if is_fr else "4 documents indexed in chroma_db/",
+        ),
+    )
+    comp_cols = st.columns(4, gap="medium")
+    for col, (lbl, val, tip) in zip(comp_cols, comp_cards):
+        col.markdown(
+            render_metric_card_html(
+                label=lbl,
+                value=val,
+                tooltip=tip,
+                aria_label=t("kpi_help_aria", lang, label=lbl),
+            ),
+            unsafe_allow_html=True,
         )
-    else:
-        st.subheader("1. Technical Compliance (Code & Data)")
-        st.success(
-            "**Data & Corpus (`02_choix_des_donnees.md`) — Compliant**\n"
-            f"- **Dataset `data/exoplanets.csv`**: **{format_int(meta['rows'], lang)} rows** (≥ 1,000), "
-            f"**{n_num} numeric columns** (≥ 3), **{n_cat} categorical** (≥ 2), **NASA Open Data** license.\n"
-            f"- **Corpus (`data/corpus/`)**: **68 pages** (≥ 20), indexed in `chroma_db/` ({'ready' if chroma_ok else 'missing'}).\n"
-            f"- **`fiche_choix_donnees.md`**: {'completed with domain, sources and 3 sample questions.' if fiche_ok else 'missing.'}"
+
+    # 2 cartes détaillées avec liens cliquables
+    c_card1, c_card2 = st.columns(2, gap="medium")
+    with c_card1:
+        st.markdown(
+            f"""
+<div class="sci-card" style="margin-top: 12px;">
+  <h3>{"Dataset tabulaire · data/exoplanets.csv" if is_fr else "Tabular dataset · data/exoplanets.csv"}</h3>
+  <p style="margin-bottom: 8px;">
+    <strong>{"Table :" if is_fr else "Table:"}</strong> <code>pscomppars</code> (NASA Exoplanet Archive)<br/>
+    <strong>{"Licence :" if is_fr else "License:"}</strong> NASA Open Data (Public Domain)
+  </p>
+  <div class="sources-strip">
+    <a class="source-chip data" href="{html.escape(github_csv_url)}" target="_blank" rel="noopener noreferrer">{"Voir data/exoplanets.csv (GitHub)" if is_fr else "View data/exoplanets.csv (GitHub)"} ↗</a>
+    <a class="source-chip" href="{html.escape(NASA_TAP_CSV_URL)}" target="_blank" rel="noopener noreferrer">{"Télécharger CSV (API TAP NASA)" if is_fr else "Download CSV (NASA TAP API)"} ↗</a>
+    <a class="source-chip" href="{html.escape(NASA_ARCHIVE_URL)}" target="_blank" rel="noopener noreferrer">{"Portail NASA Exoplanet Archive" if is_fr else "NASA Exoplanet Archive Portal"} ↗</a>
+  </div>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
+
+    with c_card2:
+        st.markdown(
+            f"""
+<div class="sci-card" style="margin-top: 12px;">
+  <h3>{"Corpus RAG & Fiche de choix" if is_fr else "RAG Corpus & Data Choice Sheet"}</h3>
+  <p style="margin-bottom: 8px;">
+    <strong>{"Corpus :" if is_fr else "Corpus:"}</strong> {"68 pages (4 sources) indexées dans" if is_fr else "68 pages (4 sources) indexed in"} <code>chroma_db/</code><br/>
+    <strong>{"Fiche :" if is_fr else "Sheet:"}</strong> <code>fiche_choix_donnees.md</code> ({"complétée ✓" if (is_fr and fiche_ok) else ("completed ✓" if fiche_ok else "—")})
+  </p>
+  <div class="sources-strip">
+    <a class="source-chip" href="{html.escape(github_corpus_url)}" target="_blank" rel="noopener noreferrer">{"Dossier data/corpus/ (GitHub)" if is_fr else "data/corpus/ folder (GitHub)"} ↗</a>
+    <a class="source-chip" href="{html.escape(github_fiche_url)}" target="_blank" rel="noopener noreferrer">{"fiche_choix_donnees.md (GitHub)" if is_fr else "fiche_choix_donnees.md (GitHub)"} ↗</a>
+    <a class="source-chip" href="{html.escape(NASA_DOCS_URL)}" target="_blank" rel="noopener noreferrer">{"Doc colonnes NASA" if is_fr else "NASA Columns Docs"} ↗</a>
+  </div>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
+
+    # Boutons d'accès direct et téléchargement local
+    b_dl, b_tap, b_gh, b_repo = st.columns(4, gap="small")
+    with b_dl:
+        if csv_path.exists():
+            st.download_button(
+                label="Télécharger exoplanets.csv" if is_fr else "Download exoplanets.csv",
+                data=csv_path.read_bytes(),
+                file_name=csv_path.name,
+                mime="text/csv",
+                type="primary",
+                icon=":material/download:",
+                use_container_width=True,
+                key="btn_comp_dl_csv",
+            )
+    with b_tap:
+        st.link_button(
+            "CSV officiel NASA (TAP)" if is_fr else "Official NASA CSV (TAP)",
+            NASA_TAP_CSV_URL,
+            icon=":material/cloud_download:",
+            use_container_width=True,
+        )
+    with b_gh:
+        st.link_button(
+            "Ouvrir CSV sur GitHub" if is_fr else "Open CSV on GitHub",
+            github_csv_url,
+            icon=":material/open_in_new:",
+            use_container_width=True,
+        )
+    with b_repo:
+        st.link_button(
+            "Dépôt GitHub du projet" if is_fr else "Project GitHub Repo",
+            github_repo_url,
+            icon=":material/code:",
+            use_container_width=True,
         )
 
     st.divider()
