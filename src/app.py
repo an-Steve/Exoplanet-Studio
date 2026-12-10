@@ -27,6 +27,7 @@ if str(SRC) not in sys.path:
 
 from data_loader import filter_exoplanets, load_exoplanets  # noqa: E402
 from i18n import LANGUAGE_OPTIONS, SUPPORTED_LANGUAGES, get_lang, t  # noqa: E402
+from llm import list_available_models  # noqa: E402
 from theme import (  # noqa: E402
     build_ai_wait_script,
     build_kpi_tooltip_script,
@@ -38,7 +39,7 @@ from theme import (  # noqa: E402
     inject_theme_css,
 )
 from ui_about import render_about  # noqa: E402
-from ui_assistant import render_assistant  # noqa: E402
+from ui_assistant import _get_cached_graph, render_assistant  # noqa: E402
 from ui_explorer import render_explorer  # noqa: E402
 from ui_home import render_home  # noqa: E402
 
@@ -393,6 +394,34 @@ def _render_sidebar(pg, page_home, page_assistant, page_explorer, page_about, me
                 st.session_state["theme"] = new_theme
                 _save_theme_pref(new_theme)
                 st.rerun()
+
+        # Sélecteur de modèle IA (Ollama local ou API configurée) : permet de basculer
+        # entre un modèle rapide (ex. llama3.2:latest, qwen2.5:1.5b) et un modèle plus précis (qwen3:8b).
+        available_models = list_available_models()
+        current_model = os.getenv("LLM_MODEL") or available_models[0]
+        if current_model not in available_models:
+            available_models = [current_model, *available_models]
+        selected_model = st.selectbox(
+            "Modèle IA" if lang == "fr" else "AI Model",
+            options=available_models,
+            index=available_models.index(current_model),
+            key="sidebar_llm_model_select",
+            help=(
+                "Choisissez un modèle léger (llama3.2:latest, qwen2.5:1.5b) pour des réponses rapides "
+                "ou qwen3:8b pour une précision maximale."
+                if lang == "fr"
+                else "Choose a lightweight model (llama3.2:latest, qwen2.5:1.5b) for faster replies "
+                "or qwen3:8b for highest accuracy."
+            ),
+        )
+        if selected_model and selected_model != current_model:
+            os.environ["LLM_MODEL"] = selected_model
+            st.session_state["selected_llm_model"] = selected_model
+            _get_cached_graph.clear()
+            st.toast(
+                f"Modèle actif : {selected_model}" if lang == "fr" else f"Active model: {selected_model}"
+            )
+            st.rerun()
 
         # 4. Infos personnelles (en bas de la barre latérale gauche)
         st.markdown(

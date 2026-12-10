@@ -46,6 +46,8 @@
   - Navigation via **segmented control** – le panneau du wizard apparaît immédiatement sous le champ d’entrée sans scroll.
 - **Archives NASA** : recherche texte et API, import d’images (≤ 10 Mo), déduplication SHA‑256, miniatures WebP, filtres tags.
 - **Multilingue** : FR / EN / தமிழ், traduction dynamique des libellés.
+- **Sélecteur multi-modèles IA** : `llama3.2:latest` par défaut (rapide en local), avec bascule à chaud dans la barre latérale entre les modèles Ollama disponibles (`llama3.2:latest`, `qwen2.5:1.5b`, `llama3.2:1b`, `gemma4:e2b`, `qwen3:8b`).
+- **Livrables intégrés** : boutons de téléchargement direct en pied de page (`fiche_choix_donnees.pdf/md` et `rapport.pdf/md`).
 - **Accessibilité** : aucune injection HTML, `DOMPurify`, `aria‑label` sur les graphiques, contraste suffisant.
 - **Tests déterministes** : 18 tests unitaires couvrant le dataset, le pipeline RAG, les visualisations et l’interface.
 
