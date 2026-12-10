@@ -233,6 +233,17 @@ Le choix complet est détaillé dans [fiche_choix_donnees.md](fiche_choix_donnee
 - [Rapport complet du projet (MD)](rapport.md) · [Version PDF (19 pages)](rapport.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI, piste d'amélioration et annexe.
 - [Documentation pédagogique](docs/01_cahier_des_charges.md) — cahier des charges, architecture et grille d'évaluation.
 
+### Galerie des planètes & exoplanètes (issue de l'interface `Archives NASA`)
+
+| Aperçu | Planète / Système | Description | Crédit & Source |
+| :---: | --- | --- | --- |
+| <img src="assets/archives/thumbs/6463dfea55d8.webp" width="120" alt="Kepler-186 f"/> | **Kepler-186 f** | Première exoplanète de taille terrestre en zone habitable (Kepler) | NASA/Ames/JPL-Caltech · [`PIA19830`](https://images.nasa.gov/details/PIA19830) |
+| <img src="assets/archives/thumbs/424f3177fe01.webp" width="120" alt="TRAPPIST-1"/> | **Système TRAPPIST-1** | Sept exoplanètes tempérées de taille terrestre à 40 a.l. | NASA/JPL-Caltech · [`PIA22098`](https://images.nasa.gov/details/PIA22098) |
+| <img src="assets/archives/thumbs/dd4e2b49ba39.webp" width="120" alt="Mars"/> | **Mars** | La planète rouge : calottes polaires et plaines d'oxyde de fer | NASA / Wikimedia · [Source](https://en.wikipedia.org/wiki/Mars) |
+| <img src="assets/archives/thumbs/b759036bda01.webp" width="120" alt="Jupiter"/> | **Jupiter** | Géante gazeuse et sa Grande Tache rouge (Hubble) | NASA / Wikimedia · [Source](https://en.wikipedia.org/wiki/Jupiter) |
+| <img src="assets/archives/thumbs/e05c35082362.webp" width="120" alt="Saturne"/> | **Saturne** | Saturne et son système d'anneaux (sonde Cassini) | NASA / JPL-Caltech · [Source](https://en.wikipedia.org/wiki/Saturn) |
+| <img src="assets/archives/thumbs/298958cbcfdc.webp" width="120" alt="Terre"/> | **Terre** | Lever de Terre au-dessus de l'horizon lunaire (NASA LRO) | NASA / GSFC · [`GSFC_20171208`](https://images.nasa.gov/details/GSFC_20171208_Archive_e000496) |
+
 ---
 
 ## Conclusion & Perspectives
