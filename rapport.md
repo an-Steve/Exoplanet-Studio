@@ -107,11 +107,19 @@ Affiche le sélecteur cliquable de modèle actif (`Ollama` par défaut), le `thr
 
 #### Anatomie d'une réponse de l'Assistant IA (5 blocs structurés)
 
+Lorsqu'on pose une question à l'Assistant IA (par exemple : *« Qu'est-ce que le fossé des rayons et combien d'exoplanètes ont un rayon inférieur à 2 R⊕ ? »*), la réponse est générée et mise en page automatiquement en **5 blocs complémentaires** :
+
 1. **Phrases d'explication factuelles :** réponse claire dans la langue choisie avec chiffres clés en **gras** et unités physiques.
-2. **Image illustrée :** image sourcée (NASA/Wikimedia) ou générée avec badge.
-3. **Schémas et diagrammes :** 1 à 3 visuels (`Mermaid`, `Chart.js`, schémas JSON) avec légende, description et export PNG/SVG.
-4. **Sources et liens cliquables :** références numérotées `[1]`, `[2]`… pointant vers `(fichier, page)` ou les portails NASA/ESA.
-5. **« Pour aller plus loin » & Barre d'actions :** 3 questions suggérées cliquables, barre d'actions (*Écouter/Arrêter*, *Copier*, *Partager*, *Régénérer*, *Export PDF*, *Feedback*) et validation humaine (`interrupt`) pour les dashboards Plotly.
+   * *Exemple de phrase générée :* « Le catalogue `pscomppars` recense **1 842 exoplanètes** ayant un rayon inférieur à **2 R⊕**, et le **fossé des rayons de Fulton** (*Radius Valley*) se situe entre **1,5 et 2,0 R⊕** [1][2]. »
+2. **Image illustrée :** image astronomique pertinente sourcée (NASA / Wikimedia Commons) ou générée avec badge explicite.
+   * *Exemple d'image affichée :* ![Satellite TESS — Chasseur d'exoplanètes en transit](assets/archives/d035ebeaf1d6.jpg)
+3. **Schémas et diagrammes :** 1 à 3 visuels (`Mermaid`, `Chart.js`, schémas JSON) avec légende, description et export **PNG / SVG**.
+   * *Exemple de diagramme / courbe généré dans la réponse :* répartition des exoplanètes par méthode de détection (Transit, Vitesses Radiales, Microlentille) ou diagramme de flux `Mermaid` expliquant le mécanisme de photo-évaporation.
+4. **Sources et liens cliquables :** références numérotées `[1]`, `[2]`… pointant vers `(fichier, page)` ou les portails officiels NASA/ESA.
+   * *Exemple de sources :* `[1] 03_fulton_2017_radius_gap.pdf (p. 1–3)` · `[2] NASA Exoplanet Archive (table pscomppars)`
+5. **« Pour aller plus loin » & Barre d'actions :**
+   * **3 questions suggérées cliquables** générées selon le contexte (ex. *« Pourquoi le Transit détecte-t-il surtout des planètes proches de leur étoile ? »*, *« Quelle est la masse médiane des super-Terres ? »*, *« Tracer la distribution des rayons en échelle log »*).
+   * **Barre d'actions** sous le message : *Écouter / Arrêter*, *Copier*, *Partager*, *Régénérer*, *Export PDF*, *Feedback*, ainsi que la **validation humaine (`interrupt`)** avant export HTML des dashboards Plotly.
 
 ![Assistant IA — Réponse complète : phrases, image, schémas/diagrammes, sources et relances](docs/images/assistant-chat.png)
 
@@ -145,16 +153,20 @@ La section **Archives NASA** intègre une médiathèque scientifique complète p
 
 ![Médiathèque Archives NASA dans l'interface](docs/images/archives-nasa.png)
 
-### Exemples de photos archivées et liées au domaine
+### Tableau des photos archivées (miniatures) & liens sources
 
-* **Satellite TESS — Chasseur d'exoplanètes en transit** (*NASA / GSFC · Wikimedia Commons*) — [Source](https://en.wikipedia.org/wiki/Transiting_Exoplanet_Survey_Satellite)
-![Satellite TESS — Chasseur d'exoplanètes en transit (NASA / GSFC)](assets/archives/d035ebeaf1d6.jpg)
+| Miniature | Titre & Description | Crédit & Lien source |
+| --- | --- | --- |
+| ![TESS](assets/archives/d035ebeaf1d6.jpg) | **Satellite TESS** — Chasseur d'exoplanètes en transit autour d'étoiles proches | NASA / GSFC · [Source](https://en.wikipedia.org/wiki/Transiting_Exoplanet_Survey_Satellite) |
+| ![Piliers](assets/archives/4f4eda3cfff1.jpg) | **Piliers de la Création (`PIA03096`)** — Nébuleuse de l'Aigle en infrarouge (Spitzer) | NASA / JPL-Caltech · [Source NASA](https://images.nasa.gov/details/PIA03096) |
+| ![Saturne](assets/archives/e05c35082362.png) | **Saturne et ses anneaux (Cassini)** — Observation couleur haute résolution | NASA / JPL-Caltech / SSI · [Source](https://en.wikipedia.org/wiki/Saturn) |
+| ![Andromède](assets/archives/91f656abdd88.jpg) | **Galaxie d'Andromède (M31)** — Galaxie spirale voisine à 2,5 M a.l. | NASA / Wikimedia · [Source](https://en.wikipedia.org/wiki/Andromeda_Galaxy) |
 
-* **Piliers de la Création — Nébuleuse de l'Aigle (Spitzer `PIA03096`)** (*NASA / JPL-Caltech / CfA / ESA*) — [Source NASA](https://images.nasa.gov/details/PIA03096)
-![Piliers de la Création — Nébuleuse de l'Aigle (NASA Spitzer PIA03096)](assets/archives/4f4eda3cfff1.jpg)
+### Exemples de diagrammes et courbes scientifiques associés
 
-* **Saturne et son système d'anneaux (sonde Cassini)** (*NASA / JPL-Caltech / SSI*) — [Source](https://en.wikipedia.org/wiki/Saturn)
-![Saturne et son système d'anneaux (NASA Cassini)](assets/archives/e05c35082362.png)
+![Diagrammes physiques WebGL — Masse, rayon, période et bandes de Fulton](docs/images/explorer-physics.png)
+
+![Étoiles hôtes & Zone habitable — Courbes et distributions](docs/images/explorer-stars.png)
 
 ---
 
@@ -309,3 +321,7 @@ En revanche, le principal point de friction rencontré en conditions réelles co
 * Remplacer `InMemorySaver` par un checkpointer persistant (SQLite/PostgreSQL) pour conserver l'historique entre redémarrages serveur.
 * Exécuter le code Plotly généré dans un conteneur isolé dédié pour un déploiement multi-utilisateurs en production.
 * Enrichir le corpus RAG avec des bulletins d'observations TESS/JWST actualisés automatiquement.
+
+---
+
+**Fin du rapport de projet réalisé par ANTON NELCON Steve.**
