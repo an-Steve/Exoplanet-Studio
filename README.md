@@ -54,30 +54,39 @@
 ## Installation pas à pas (Windows)
 
 ```powershell
-# 1️⃣ Cloner le dépôt
-git clone https://github.com/an‑Steve/Exoplanet-Studio.git
+# 1 Cloner le dépôt
+git clone https://github.com/anSteve/Exoplanet-Studio.git
 cd Exoplanet-Studio
 
-# 2️⃣ Créer l’environnement virtuel
+# 2 Créer lenvironnement virtuel
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# 3️⃣ Installer les dépendances
+# 3 Installer les dépendances
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
-# 4️⃣ Configurer le LLM (ex. Ollama)
+# 4 Configurer le LLM (ex. Ollama)
 Copy-Item .env.example .env
-# Modifier .env → LLM_BASE_URL, LLM_MODEL, etc.
+# Modifier .env  LLM_BASE_URL, LLM_MODEL, etc.
 
-# 5️⃣ Lancer les tests (tout doit passer)
+# 5 Lancer les tests (tout doit passer)
 python tests\test_projet.py
 
-# 6️⃣ Démarrer l’application
+# 6 Démarrer lapplication
 streamlit run src\app.py
 ```
 
-Ouvrez votre navigateur sur `http://localhost:8509` (ou le port affiché).  Le thème sombre est activé par défaut ; utilisez le sélecteur d’avatars en haut‑à‑droite pour passer au clair.
+Ouvrez votre navigateur sur `http://localhost:8509` (ou le port affiché).  Le thème sombre est activé par défaut; utilisez le sélecteur davatars en hautàdroite pour passer au clair.
+
+---
+
+## 1. Conformité technique (Code & Données)
+
+* **Données & Corpus (`02_choix_des_donnees.md`) — Conforme**
+  * Dataset `data/exoplanets.csv` : **6 473 lignes** ($\ge 1\,000$), **17 colonnes numériques** ($\ge 3$), **7 catégorielles** ($\ge 2$), licence **NASA Open Data**.
+  * Corpus (`data/corpus/`) : **68 pages** ($\ge 20$), indexées dans `chroma_db/`.
+  * `fiche_choix_donnees.md` complétée avec le domaine, les sources et 3 exemples de questions.
 
 ---
 

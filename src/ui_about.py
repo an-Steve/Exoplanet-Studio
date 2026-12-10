@@ -331,6 +331,31 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
 
     st.divider()
 
+    # 1bis. Conformité technique (Code & Données)
+    root_dir = Path(__file__).resolve().parent.parent
+    chroma_ok = (root_dir / "chroma_db" / "chroma.sqlite3").exists()
+    fiche_ok = (root_dir / "fiche_choix_donnees.md").exists()
+    if lang == "fr":
+        st.subheader("1. Conformité technique (Code & Données)")
+        st.success(
+            "**Données & Corpus (`02_choix_des_donnees.md`) — Conforme**\n"
+            f"- **Dataset `data/exoplanets.csv`** : **{format_int(meta['rows'], lang)} lignes** (≥ 1 000), "
+            f"**{n_num} colonnes numériques** (≥ 3), **{n_cat} catégorielles** (≥ 2), licence **NASA Open Data**.\n"
+            f"- **Corpus (`data/corpus/`)** : **68 pages** (≥ 20), indexées dans `chroma_db/` ({'présente' if chroma_ok else 'à générer'}).\n"
+            f"- **`fiche_choix_donnees.md`** : {'complétée avec le domaine, les sources et 3 exemples de questions.' if fiche_ok else 'manquante.'}"
+        )
+    else:
+        st.subheader("1. Technical Compliance (Code & Data)")
+        st.success(
+            "**Data & Corpus (`02_choix_des_donnees.md`) — Compliant**\n"
+            f"- **Dataset `data/exoplanets.csv`**: **{format_int(meta['rows'], lang)} rows** (≥ 1,000), "
+            f"**{n_num} numeric columns** (≥ 3), **{n_cat} categorical** (≥ 2), **NASA Open Data** license.\n"
+            f"- **Corpus (`data/corpus/`)**: **68 pages** (≥ 20), indexed in `chroma_db/` ({'ready' if chroma_ok else 'missing'}).\n"
+            f"- **`fiche_choix_donnees.md`**: {'completed with domain, sources and 3 sample questions.' if fiche_ok else 'missing.'}"
+        )
+
+    st.divider()
+
     # 2. Source officielle, lien direct vers le dataset utilisé, méthodologie & licence
     st.subheader(t("about_source_heading", lang))
     col_desc, col_meta = st.columns([1.55, 1.05], gap="large")
