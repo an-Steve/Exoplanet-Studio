@@ -24,6 +24,7 @@
 10. [Impression personnelle](#10-impression-personnelle)
 11. [Conclusion](#11-conclusion)
 12. [Pistes d'amélioration](#12-pistes-damélioration)
+13. [Annexe — Fiche de choix des données](#annexe--fiche-de-choix-des-données)
 
 ---
 
@@ -342,6 +343,37 @@ Pour faire évoluer **Exoplanet Studio** vers un outil de production et réduire
 | **Moyen terme** | **Mémoire persistante (SQLite / PostgreSQL)** : remplacer `InMemorySaver` dans `src/graph.py` par un checkpointer persistant (`SqliteSaver`). | Conservation complète des conversations et des `thread_id` après redémarrage du serveur. |
 | **Moyen terme** | **Isolation renforcée (Conteneur / Sous-processus)** : exécuter `executer_isole()` dans un conteneur Docker ou un sous-processus à timeout strict (`ulimit` CPU/RAM). | Sécurité de niveau production pour un déploiement multi-utilisateurs sur Streamlit Cloud. |
 | **Long terme** | **Actualisation automatique du corpus & données** : synchronisation planifiée avec l'API TAP NASA (`pscomppars`) et ajout de bulletins d'observations **TESS / JWST**. | Catalogue et documentation scientifique toujours à jour sans intervention manuelle. |
+
+---
+
+## Annexe — Fiche de choix des données
+
+**Étudiant :** ANTON NELCON Steve · **Formation :** Master 2 I2A · Université Paris 8  
+**Domaine :** Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*)
+
+### Synthèse de conformité (`02_choix_des_donnees.md`)
+
+| Critère | Exigence minimale | Valeur du projet | Statut |
+| --- | --- | --- | --- |
+| **Lignes du dataset** (`data/exoplanets.csv`) | $\ge 1\,000$ lignes | **6 473** exoplanètes confirmées | Conforme ✓ |
+| **Colonnes numériques** | $\ge 3$ colonnes | **17** colonnes numériques | Conforme ✓ |
+| **Colonnes catégorielles** | $\ge 2$ colonnes | **7** colonnes catégorielles | Conforme ✓ |
+| **Licence du dataset** | Licence ouverte | **NASA Open Data** (Domaine public) | Conforme ✓ |
+| **Corpus documentaire** (`data/corpus/`) | $\ge 20$ pages | **68 pages** (4 sources indexées dans `chroma_db/`) | Conforme ✓ |
+
+### Détail des colonnes du dataset (`6 473 lignes × 24 colonnes`)
+
+* **17 colonnes numériques :** `pl_orbper` (période orbitale, j), `pl_orbsmax` (demi-grand axe, UA), `pl_rade` (rayon, $R_\oplus$), `pl_bmasse` (masse, $M_\oplus$), `pl_orbeccen` (excentricité), `pl_insol` (insolation, $S_\oplus$), `pl_eqt` (température d'équilibre, K), `st_teff` (température stellaire, K), `st_rad` ($R_\odot$), `st_mass` ($M_\odot$), `st_met` (dex), `st_logg` (log g), `sy_dist` (pc), `sy_vmag` (mag V), `disc_year`, `sy_snum`, `sy_pnum`.
+* **7 colonnes catégorielles :** `discoverymethod` (Transit, Radial Velocity, Microlensing, Imaging…), `disc_locale` (Space, Ground), `disc_facility` (Kepler, TESS, K2, La Silla…), `pl_bmassprov` (Mass, Msini, M-R relationship), `st_spectype`, `hostname`, `pl_name`.
+* **Complémentarité Dataset ↔ Corpus :** le corpus documente la signification physique et les unités de chaque colonne de `pscomppars` (notamment `pl_bmassprov` et les différences entre `ps` et `pscomppars`) tout en apportant l'interprétation astrophysique des structures observées (fossé des rayons de Fulton entre $1{,}5$ et $2{,}0\,R_\oplus$, biais observationnels).
+
+### Trois exemples de questions mobilisant les deux sources
+
+| Branche | Question | Composants / Outils MCP mobilisés |
+| --- | --- | --- |
+| **Documentation** | « Que signifie la colonne `pl_bmassprov` et pourquoi faut-il y prêter attention lors d'une analyse masse-rayon ? Qu'est-ce que le fossé des rayons (*Radius Valley*) ? Cite tes sources. » | Agent RAG + outil MCP `chercher_documentation` → citations `(fichier, page)` |
+| **Analyse** | « Quelle méthode de découverte a détecté le plus d'exoplanètes, quel est le rayon moyen (`pl_rade`) par méthode et combien d'exoplanètes ont un rayon inférieur à 2 rayons terrestres ? » | Agent ReAct + outils MCP `resumer_dataset`, `statistiques`, `filtrer_et_compter` |
+| **Visualisation** | « Fais un dashboard en 3 graphiques qui résume les découvertes d'exoplanètes : évolution annuelle, répartition des méthodes et relation période orbitale – rayon planétaire. » | Outil MCP `resumer_dataset` + `src/viz_pipeline.py` (CoT JSON, code Plotly isolé, `interrupt`, export HTML) |
 
 ---
 
