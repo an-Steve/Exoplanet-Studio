@@ -204,4 +204,4 @@ Distribué sous licence **MIT** – voir le fichier [LICENSE](LICENSE).
 
 **Auteur** : Steve ANTON NELCON – [GitHub @an‑Steve](https://github.com/an‑Steve)
 
-**Contact** : <steve@example.com>
+**Contact** : <antonsteve05@gmail.com>
