@@ -198,13 +198,21 @@ python scenarios\run_scenarios.py
 
 Le choix complet est détaillé dans [fiche_choix_donnees.md](fiche_choix_donnees.md) ([version PDF](fiche_choix_donnees.pdf)) :
 
-* **Domaine :** Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*, table `pscomppars`).
-* **Dataset (`data/exoplanets.csv`) :** **6 473 lignes** ($\ge 1\,000$), **17 colonnes numériques** ($\ge 3$ : `pl_orbper`, `pl_orbsmax`, `pl_rade`, `pl_bmasse`, `pl_orbeccen`, `pl_insol`, `pl_eqt`, `st_teff`, `st_rad`, `st_mass`, `st_met`, `st_logg`, `sy_dist`, `sy_vmag`, `disc_year`, `sy_snum`, `sy_pnum`), **7 colonnes catégorielles** ($\ge 2$ : `discoverymethod`, `disc_locale`, `disc_facility`, `pl_bmassprov`, `st_spectype`, `hostname`, `pl_name`), licence **NASA Open Data** (Domaine public).
-* **Complémentarité Dataset ↔ Corpus :** le corpus documente les unités et définitions exactes de `pscomppars` (`pl_bmassprov`, différences `ps` / `pscomppars`) tout en apportant l'interprétation astrophysique (fossé des rayons de Fulton entre $1{,}5$ et $2{,}0\,R_\oplus$, biais observationnels).
-* **Trois questions types mobilisant les deux sources :**
-  1. *Documentation (RAG) :* « Que signifie la colonne `pl_bmassprov` et pourquoi faut-il y prêter attention lors d'une analyse masse-rayon ? Qu'est-ce que le fossé des rayons (*Radius Valley*) ? Cite tes sources. »
-  2. *Analyse (ReAct + MCP) :* « Quelle méthode de découverte a détecté le plus d'exoplanètes, quel est le rayon moyen (`pl_rade`) par méthode et combien d'exoplanètes ont un rayon inférieur à 2 rayons terrestres ? »
-  3. *Visualisation (DataViz) :* « Fais un dashboard en 3 graphiques qui résume les découvertes d'exoplanètes : évolution annuelle, répartition des méthodes et relation période orbitale – rayon planétaire. »
+| Élément | Détail |
+| --- | --- |
+| **Domaine** | Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*, table `pscomppars`) |
+| **Dataset (`data/exoplanets.csv`)** | **6 473 lignes** ($\ge 1\,000$) · Licence **NASA Open Data** (Domaine public) |
+| **Colonnes numériques (17, $\ge 3$)** | `pl_orbper`, `pl_orbsmax`, `pl_rade`, `pl_bmasse`, `pl_orbeccen`, `pl_insol`, `pl_eqt`, `st_teff`, `st_rad`, `st_mass`, `st_met`, `st_logg`, `sy_dist`, `sy_vmag`, `disc_year`, `sy_snum`, `sy_pnum` |
+| **Colonnes catégorielles (7, $\ge 2$)** | `discoverymethod`, `disc_locale`, `disc_facility`, `pl_bmassprov`, `st_spectype`, `hostname`, `pl_name` |
+| **Complémentarité Dataset ↔ Corpus** | Le corpus documente les unités et définitions exactes de `pscomppars` (`pl_bmassprov`, différences `ps` / `pscomppars`) tout en apportant l'interprétation astrophysique (fossé des rayons de Fulton entre $1{,}5$ et $2{,}0\,R_\oplus$, biais observationnels). |
+
+### Trois questions types mobilisant les deux sources
+
+| Branche | Question type | Outils / Composants mobilisés |
+| --- | --- | --- |
+| **Documentation (RAG)** | « Que signifie la colonne `pl_bmassprov` et pourquoi faut-il y prêter attention lors d'une analyse masse-rayon ? Qu'est-ce que le fossé des rayons (*Radius Valley*) ? Cite tes sources. » | Agent RAG + outil MCP `chercher_documentation` → citations `(fichier, page)` |
+| **Analyse (ReAct + MCP)** | « Quelle méthode de découverte a détecté le plus d'exoplanètes, quel est le rayon moyen (`pl_rade`) par méthode et combien d'exoplanètes ont un rayon inférieur à 2 rayons terrestres ? » | Agent ReAct + outils MCP `resumer_dataset`, `statistiques`, `filtrer_et_compter` |
+| **Visualisation (DataViz)** | « Fais un dashboard en 3 graphiques qui résume les découvertes d'exoplanètes : évolution annuelle, répartition des méthodes et relation période orbitale – rayon planétaire. » | Outil MCP `resumer_dataset` + `src/viz_pipeline.py` (CoT JSON, Plotly isolé, `interrupt`, HTML) |
 
 ### Corpus documentaire utilisé (`data/corpus/` · 68 pages)
 
