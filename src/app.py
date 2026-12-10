@@ -1082,6 +1082,38 @@ def main() -> None:
 
     pg.run()
 
+    # Boutons de téléchargement des livrables (PDF et Markdown) en pied de page
+    root_dir = Path(__file__).resolve().parent.parent
+    is_fr = lang == "fr"
+    deliverables = (
+        ("Fiche de choix (PDF)" if is_fr else "Data Choice (PDF)", "fiche_choix_donnees.pdf", "application/pdf", ":material/picture_as_pdf:", "footer_dl_fiche_pdf"),
+        ("Fiche de choix (MD)" if is_fr else "Data Choice (MD)", "fiche_choix_donnees.md", "text/markdown", ":material/description:", "footer_dl_fiche_md"),
+        ("Rapport (PDF)" if is_fr else "Report (PDF)", "rapport.pdf", "application/pdf", ":material/picture_as_pdf:", "footer_dl_rapport_pdf"),
+        ("Rapport (MD)" if is_fr else "Report (MD)", "rapport.md", "text/markdown", ":material/description:", "footer_dl_rapport_md"),
+    )
+    st.divider()
+    foot_cols = st.columns(4, gap="small")
+    for col, (lbl, fname, mime_type, icon_name, key_name) in zip(foot_cols, deliverables):
+        fpath = root_dir / fname
+        with col:
+            if fpath.exists():
+                st.download_button(
+                    label=lbl,
+                    data=fpath.read_bytes(),
+                    file_name=fname,
+                    mime=mime_type,
+                    icon=icon_name,
+                    use_container_width=True,
+                    key=key_name,
+                )
+            else:
+                st.link_button(
+                    label=lbl,
+                    url=f"https://github.com/an-Steve/Exoplanet-Studio/blob/main/{fname}",
+                    icon=icon_name,
+                    use_container_width=True,
+                )
+
     st.markdown(
         f'<div class="sci-footer">{html.escape(t("footer_credit", lang))}</div>',
         unsafe_allow_html=True,
