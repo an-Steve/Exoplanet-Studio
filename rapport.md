@@ -18,8 +18,9 @@
 4. [Guide complet de l'interface utilisateur (avec captures)](#4-guide-complet-de-linterface-utilisateur)
 5. [Partie Agentic DataViz — Pipeline autonome et sécurité](#5-partie-agentic-dataviz)
 6. [Partie Agentic AI — Graphe LangGraph, MCP, RAG et Mémoire](#6-partie-agentic-ai)
-7. [Tests déterministes et Vérification](#7-tests-déterministes-et-vérification)
-8. [Conclusion et Perspectives](#8-conclusion-et-perspectives)
+7. [Code & Installation pas à pas (Windows)](#7-code--installation-pas-à-pas-windows)
+8. [Tests déterministes et Vérification](#8-tests-déterministes-et-vérification)
+9. [Conclusion et Perspectives](#9-conclusion-et-perspectives)
 
 ---
 
@@ -222,13 +223,58 @@ Les **68 pages** du corpus sont découpées en **324 morceaux** (`TAILLE = 900`,
 
 ---
 
-## 7. Tests déterministes et Vérification
+## 7. Code & Installation pas à pas (Windows)
+
+### Installation pas à pas (Windows)
+
+```powershell
+# 1 Cloner le dépôt
+git clone https://github.com/anSteve/Exoplanet-Studio.git
+cd Exoplanet-Studio
+
+# 2 Créer lenvironnement virtuel
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 3 Installer les dépendances
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+
+# 4 Configurer le LLM (ex. Ollama)
+Copy-Item .env.example .env
+# Modifier .env  LLM_BASE_URL, LLM_MODEL, etc.
+
+# 5 Lancer les tests (tout doit passer)
+python tests\test_projet.py
+
+# 6 Démarrer lapplication
+streamlit run src\app.py
+```
+
+Ouvrez votre navigateur sur `http://localhost:8509` (ou le port affiché). Le thème sombre est activé par défaut; utilisez le sélecteur davatars en hautàdroite pour passer au clair.
+
+### Commandes utiles complémentaires
+
+```powershell
+# Vérifier l'installation et la connexion au LLM
+python src\check_setup.py
+
+# Ré-indexer le corpus documentaire (68 pages -> chroma_db/)
+python src\rag.py
+
+# Générer les traces des 5 scénarios de démonstration (S1 à S5)
+python scenarios\run_scenarios.py
+```
+
+---
+
+## 8. Tests déterministes et Vérification
 
 La suite [`tests/test_projet.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/tests/test_projet.py) valide **18 tests unitaires déterministes** (sans appel LLM) couvrant : la conformité du dataset et du corpus, l'ordre des champs Pydantic CoT, le blocage de sécurité de l'exécution isolée, les contrats MCP, l'export HTML multi-figures, l'UI complète (Accueil, HITL LangGraph, Explorateur IA, 3 langues × 470 clés, contraste WCAG, chronomètre, avatars, Archives NASA, visuels inline).
 
 ---
 
-## 8. Conclusion et Perspectives
+## 9. Conclusion et Perspectives
 
 **Exoplanet Studio** répond à l'ensemble des **12 composants** et contraintes du cahier des charges (*Agentic DataViz* et *Agentic AI*), en combinant rigueur scientifique (citations traçables, zéro chiffre sans calcul MCP, exécution isolée) et expérience utilisateur moderne (multi-modèles Ollama à chaud avec `llama3.2:latest` par défaut, WebGL, multilingue FR/EN/தமிழ், export PDF/HTML).
 

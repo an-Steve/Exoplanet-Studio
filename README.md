@@ -1,4 +1,9 @@
+![Logo Université Paris 8](docs/images/logo_paris8.svg)
+
 # Exoplanet Studio – Analyse de données exoplanètes augmentée
+
+**Université Paris 8 · Master 2 I2A · Laboratoire LIASD (EA 4383)**  
+**Cours :** *Agentic DataViz* & *Agentic AI* — Enseignant : Pr Mehdi Ammi · **Étudiant :** ANTON NELCON Steve
 
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-Multipage-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
@@ -6,11 +11,13 @@
 [![MCP](https://img.shields.io/badge/MCP-stdio%20Server-0F172A)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**Exoplanet Studio** est une plateforme interactive d’exploration et d’analyse augmentée par IA du catalogue NASA Exoplanet Archive (≈ 6 500 exoplanètes).  Elle combine :
-- un **assistant IA** (LangGraph + MCP) qui comprend la demande, propose un tableau de bord et génère les graphiques ;
-- un **explorateur visuel** avec 12 types de visualisations WebGL, filtres synchronisés, export PNG/SVG/HTML ;
-- une **médiathèque d’archives NASA** (images, vidéos, métadonnées) ;
-- un design sombre/clair respectant WCAG 2.1 (contraste ≥ 4.5 : 1).
+## Cadre, Introduction et Objectifs
+
+**Exoplanet Studio** est une plateforme interactive d'exploration et d'analyse augmentée par IA du catalogue **NASA Exoplanet Archive** (`pscomppars`, **6 473 exoplanètes confirmées**, **24 colonnes**). Elle répond aux 12 composants du cahier des charges *Agentic DataViz* et *Agentic AI* :
+- **RAG sourcé (`68 pages`)** avec citations exactes `(fichier, page)` et refus honnête hors corpus ;
+- **Agent ReAct d'analyse** sans chiffre inventé (calculs exclusifs via le **serveur MCP `stdio`**) ;
+- **Pipeline DataViz autonome** (`pipeline(df, demande)`) : recommandation JSON *chain-of-thought*, code Plotly en exécution isolée (AST + builtins restreints), boucle de réparation bornée (≤ 3 essais), validation humaine (`interrupt`) et export HTML multi-figures ;
+- **Explorateur visuel WebGL** (12 types de graphiques, filtres synchronisés, export PNG/SVG/HTML), **Médiathèque d'archives NASA**, design sombre/clair **WCAG 2.1** ($\ge 4{,}5:1$) et **sélecteur multi-modèles Ollama** à chaud.
 
 ---
 
@@ -183,11 +190,39 @@ python src\rag.py
 python scenarios\run_scenarios.py
 ```
 
+### Corpus documentaire utilisé (`data/corpus/` · 68 pages)
+
+| # | Fichier dans `data/corpus/` | Contenu & Rôle dans le RAG | Source officielle & Lien | Pages |
+| --- | --- | --- | --- | --- |
+| 1 | `01_dictionnaire_nasa_exoplanets.txt` | Dictionnaire bilingue FR/EN des 24 colonnes `pscomppars` et biais observationnels | [NASA API PS Columns](https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html) | 5 |
+| 2 | `02_akeson_2013_nasa_exoplanet_archive.pdf` | Akeson et al. (2013) — *The NASA Exoplanet Archive: Data and Tools for Exoplanet Research* | [arXiv:1307.2944](https://arxiv.org/abs/1307.2944) | 23 |
+| 3 | `03_fulton_2017_radius_gap.pdf` | Fulton et al. (2017) — *The California-Kepler Survey. III. A Gap in the Radius Distribution of Small Planets* | [arXiv:1703.10375](https://arxiv.org/abs/1703.10375) | 22 |
+| 4 | `04_christiansen_2025_nasa_exoplanet_archive.pdf` | Christiansen et al. (2025) — *The NASA Exoplanet Archive and ExoFOP: Data, Tools, and Usage* | [arXiv:2506.03299](https://arxiv.org/abs/2506.03299) | 18 |
+| **Total** | **4 documents** | **Indexés en 324 morceaux dans `chroma_db/` (`ONNXMiniLM_L6_V2`)** | [`data/corpus/` (GitHub)](https://github.com/an-Steve/Exoplanet-Studio/tree/main/data/corpus) | **68** |
+
+### Modèles IA configurés & stratégie multi-modèles
+
+| Modèle | Taille | Latence locale | Usage recommandé |
+| --- | --- | --- | --- |
+| **`llama3.2:latest`** *(défaut Ollama)* | 2,0 GB (3B) | Rapide (2–3× plus rapide que 8B) | Usage courant, RAG, analyse MCP & JSON |
+| **`qwen2.5:1.5b`** | 986 MB (1.5B) | Ultra-rapide | Démonstrations rapides sur CPU |
+| **`llama3.2:1b`** | 1,3 GB (1B) | Ultra-rapide | Questions simples et tests rapides |
+| **`gemma4:e2b`** | 4,6 GB | Moyenne | Synthèse documentaire |
+| **`qwen3:8b`** | 5,2 GB (8B) | Plus lente | Génération Plotly complexe (`reasoning_effort="none"`) |
+| **API OpenAI-compatible** | Cloud | Quasi instantanée (1–3 s) | Démonstration haute performance via `.env` |
+
 ### Documentation & livrables
 
-- [Fiche de choix des données](fiche_choix_donnees.md) — domaine, sources, justification et 3 questions types.
-- [Rapport du projet](rapport.md) — analyse DataViz (pipeline, classique vs LLM, limites) et Agentic AI (graphe, workflow vs agent, MCP, RAG).
+- [Fiche de choix des données (MD)](fiche_choix_donnees.md) · [Version PDF](fiche_choix_donnees.pdf) — domaine, sources, justification et 3 questions types.
+- [Rapport complet du projet (MD)](rapport.md) · [Version PDF (11+ pages)](rapport.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI et conclusion.
 - [Documentation pédagogique](docs/01_cahier_des_charges.md) — cahier des charges, architecture et grille d'évaluation.
+
+---
+
+## Conclusion & Perspectives
+
+**Exoplanet Studio** couvre l'ensemble des **12 composants** du cahier des charges (*Agentic DataViz* et *Agentic AI*) avec **18 tests unitaires déterministes** validés (`python tests/test_projet.py`).  
+**Perspectives :** persistance SQLite/PostgreSQL pour le checkpointer LangGraph, conteneurisation dédiée pour l'exécution Plotly multi-utilisateurs et mise à jour automatique du corpus TESS/JWST.
 
 ---
 
