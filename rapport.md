@@ -93,19 +93,22 @@ Pour concilier **réactivité en exécution locale** et **précision sur les tâ
 * **Infos personnelles & changement de skin / avatar :** carte profil en bas de la barre latérale avec bouton **`+`** ouvrant un sélecteur de **9 skins/avatars cosmiques** (persistance `localStorage`, navigation clavier et tactile 44 px).
 * **Livrables en pied de page :** 4 boutons de téléchargement direct sur chaque page (`Fiche de choix (PDF)`, `Fiche de choix (MD)`, `Rapport (PDF)`, `Rapport (MD)`).
 
-### 4.2 Catégorie 1 — Accueil (`src/ui_home.py`, mode sombre)
+### 4.2 Tableau récapitulatif des écrans de l'interface (captures & fonctionnalités)
 
-Présente le projet, les indicateurs clés du catalogue (`6 473` exoplanètes, `24` variables, méthodes de détection, période) et les accès rapides vers chaque module.
+| Capture | Page / Onglet | Ce que montre l'interface |
+| --- | --- | --- |
+| ![Accueil](docs/images/home-overview.png) | **Accueil** (`src/ui_home.py`) | Tableau de bord d'introduction en mode sombre : KPI du catalogue (`6 473` exoplanètes, `24` variables), accès rapides vers l'Assistant, l'Explorateur et le Dataset. |
+| ![Assistant Accueil](docs/images/assistant-home.png) | **Assistant IA — Accueil** (`src/ui_assistant.py`) | Badge `LangGraph · MCP · RAG`, sélecteur cliquable `Modèle : ...` (Ollama par défaut), `thread_id`, *Nouvelle conversation*, *Historique* et suggestions. |
+| ![Assistant Chat](docs/images/assistant-chat.png) | **Assistant IA — Conversation** (`src/ui_assistant.py`) | Réponse complète en 5 blocs : phrases sourcées, image, schémas `Mermaid`/`Chart.js`, sources `[1]`/`[2]`, 3 relances et barre d'actions (*Écouter*, *Copier*, *PDF*, *Feedback*). |
+| ![Wizard](docs/images/explorer-wizard.png) | **Explorateur — Wizard IA** (`src/ui_explorer.py`) | Assistant de choix guidé permettant de sélectionner ou décrire l'un des **12 types de graphiques WebGL** avec aperçus SVG. |
+| ![Dashboard IA](docs/images/explorer-dashboard-ai.png) | **Explorateur — Dashboard IA** (`src/explorer_ai_engine.py`) | Carte **lavande** « Récap de votre demande », analyse en 3 lignes (*Lecture du graphique*), badges de compatibilité et export PNG/SVG/HTML autonome. |
+| ![Vue d'ensemble](docs/images/explorer-overview.png) | **Explorateur — Vue d'ensemble** (`src/ui_explorer.py`) | Distributions principales des exoplanètes filtrées en temps réel via les contrôles latéraux (méthode, année, rayon, clipping P99). |
+| ![Diagrammes physiques](docs/images/explorer-physics.png) | **Explorateur — Diagrammes physiques** (`src/ui_explorer.py`) | Nuages de points WebGL masse-rayon, période orbitale et mise en évidence des bandes du fossé de Fulton (*Radius Valley*). |
+| ![Étoiles](docs/images/explorer-stars.png) | **Explorateur — Étoiles & Habitabilité** (`src/ui_explorer.py`) | Relations température stellaire ($T_\text{eff}$), insolation ($S_\oplus$) et zone habitable des systèmes hôtes. |
+| ![Tableur](docs/images/explorer-table.png) | **Explorateur — Tableur** (`src/ui_explorer.py`) | Tableur interactif filtré avec recherche par colonne, tri et export CSV direct. |
+| ![Dataset](docs/images/about-dataset.png) | **Informations sur le dataset** (`src/ui_about.py`) | KPI dynamiques, section **Conformité technique** avec liens GitHub/NASA/CSV, capture HD du CSV, dictionnaire des 24 variables et cache Parquet. |
 
-![Accueil Exoplanet Studio — Vue d'ensemble et KPI](docs/images/home-overview.png)
-
-### 4.3 Catégorie 2 — Assistant IA (`src/ui_assistant.py`)
-
-Affiche le sélecteur cliquable de modèle actif (`Ollama` par défaut), le `thread_id` de conversation, les boutons **Nouvelle conversation** / **Historique** et des exemples de questions prêtes à l'emploi.
-
-![Assistant IA — Page d'accueil et barre d'outils](docs/images/assistant-home.png)
-
-#### Anatomie d'une réponse de l'Assistant IA (5 blocs structurés)
+### 4.3 Anatomie d'une réponse de l'Assistant IA (5 blocs structurés)
 
 Lorsqu'on pose une question à l'Assistant IA (par exemple : *« Qu'est-ce que le fossé des rayons et combien d'exoplanètes ont un rayon inférieur à 2 R⊕ ? »*), la réponse est générée et mise en page automatiquement en **5 blocs complémentaires** :
 
@@ -120,30 +123,6 @@ Lorsqu'on pose une question à l'Assistant IA (par exemple : *« Qu'est-ce que l
 5. **« Pour aller plus loin » & Barre d'actions :**
    * **3 questions suggérées cliquables** générées selon le contexte (ex. *« Pourquoi le Transit détecte-t-il surtout des planètes proches de leur étoile ? »*, *« Quelle est la masse médiane des super-Terres ? »*, *« Tracer la distribution des rayons en échelle log »*).
    * **Barre d'actions** sous le message : *Écouter / Arrêter*, *Copier*, *Partager*, *Régénérer*, *Export PDF*, *Feedback*, ainsi que la **validation humaine (`interrupt`)** avant export HTML des dashboards Plotly.
-
-![Assistant IA — Réponse complète : phrases, image, schémas/diagrammes, sources et relances](docs/images/assistant-chat.png)
-
-### 4.4 Catégorie 3 — Explorateur visuel (`src/ui_explorer.py`, `src/explorer_ai_engine.py`)
-
-Propose **12 types de graphiques WebGL**, des filtres synchronisés (méthode, année, rayon, localisation, clipping P99), un **Wizard de choix**, un **Dashboard IA** (carte lavande récapitulative, lecture du graphique en 3 lignes, exports PNG/SVG/HTML) et 4 vues scientifiques spécialisées.
-
-![Explorateur visuel — Assistant de choix (Wizard)](docs/images/explorer-wizard.png)
-
-![Explorateur visuel — Dashboard IA et carte lavande récapitulative](docs/images/explorer-dashboard-ai.png)
-
-![Explorateur visuel — Vue d'ensemble](docs/images/explorer-overview.png)
-
-![Explorateur visuel — Diagrammes physiques WebGL](docs/images/explorer-physics.png)
-
-![Explorateur visuel — Étoiles et Habitabilité](docs/images/explorer-stars.png)
-
-![Explorateur visuel — Tableur interactif](docs/images/explorer-table.png)
-
-### 4.5 Catégorie 4 — Informations sur le dataset (`src/ui_about.py`)
-
-Affiche les statistiques clés, la section **1. Conformité technique (Code & Données)** avec liens directs (table NASA `PSCompPars`, API TAP CSV, GitHub CSV, `data/corpus/`, `fiche_choix_donnees.md`), la capture HD du dataset, le dictionnaire bilingue des 24 variables et les diagnostics mémoire/cache Parquet.
-
-![Informations sur le dataset et conformité technique](docs/images/about-dataset.png)
 
 ---
 
@@ -311,7 +290,29 @@ python scenarios\run_scenarios.py
 
 ## 9. Tests déterministes et Vérification
 
-La suite [`tests/test_projet.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/tests/test_projet.py) valide **18 tests unitaires déterministes** (sans appel LLM) couvrant : la conformité du dataset et du corpus, l'ordre des champs Pydantic CoT, le blocage de sécurité de l'exécution isolée, les contrats MCP, l'export HTML multi-figures, l'UI complète (Accueil, HITL LangGraph, Explorateur IA, 3 langues × 470 clés, contraste WCAG, chronomètre, avatars, Archives NASA, visuels inline).
+La suite [`tests/test_projet.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/tests/test_projet.py) valide **18 tests unitaires déterministes** (sans appel LLM, exécutables hors ligne en ~25 s) couvrant l'intégralité des briques critiques :
+
+| Pilier testé | Fonctions / Vérifications concrètes | Exemples d'assertions vérifiées |
+| --- | --- | --- |
+| **1. Données & Corpus** | `test_dataset_exigences`, `test_corpus_et_decoupage` | `len(df) == 6473` ($\ge 1\,000$), `17` col. numériques ($\ge 3$), `7` catégorielles ($\ge 2$) ; `68` pages extraites ($\ge 20$), découpage `900/180`. |
+| **2. DataViz & Sécurité AST** | `test_pydantic_cot_ordering`, `test_isolation_code`, `test_extraction_et_resume`, `test_export_dashboard_tmp` | `raisonnement` en 1er champ Pydantic ; blocage de `import os`, `open()`, `subprocess`, `__subclasses__()`, `pd.read_csv()` ; résumé 3 128 car. ; export HTML multi-figures. |
+| **3. Agentic AI & MCP** | `test_outils_mcp_contrats`, tests RAG & HITL | Bornage `resumer_dataset(max_lignes=999)` → 15 lignes ; messages d'erreur lisibles (sans exception) sur colonne ou opération invalide ; `Command(resume=...)`. |
+| **4. Interface UI, WCAG & i18n** | Tests UI complets (`AppTest`, `i18n`, `theme`, `ui_archives`, `explorer_ai_engine`) | **3 langues × 470 clés**, contraste WCAG $\ge 4{,}5:1$, chronomètre live, sélecteur d'avatar, Archives NASA (10 Mo, SHA-256), barre d'actions & Explorateur IA (`0.38s << 20s`). |
+
+### Exemple d'exécution réelle (`python tests\test_projet.py`)
+
+```text
+[OK] Dataset conforme : 6473 lignes, 17 num, 7 cat
+[OK] Corpus conforme : 68 pages extraites
+[OK] Modèles Pydantic : champ `raisonnement` placé en premier (Route & Recommandation)
+[OK] Exécution isolée bloque toutes les attaques et exécute Plotly correctement
+[OK] Résumé compact (3128 caractères) et extraction fiable
+[OK] Contrats des outils MCP vérifiés (bornage + erreurs lisibles)
+[OK] Export HTML multi-figures vérifié
+[OK] UI conforme (Accueil + LangGraph HITL + Dashboard IA Explorer + Capture PNG 97190 octets + 3 langues × 470 clés)
+...
+TOUS LES TESTS DÉTERMINISTES SONT PASSÉS.
+```
 
 ---
 
