@@ -189,15 +189,6 @@ python scenarios\run_scenarios.py
 
 ---
 
-## Contribuer
-
-1. Fork du dépôt.
-2. Créez une branche `feature/…`.
-3. Assurez‑vous que tous les tests passent :`python tests\test_projet.py`.
-4. Ouvrez une Pull Request décrivant le changement.
-
----
-
 ## Licence & contacts
 
 Distribué sous licence **MIT** – voir le fichier [LICENSE](LICENSE).
