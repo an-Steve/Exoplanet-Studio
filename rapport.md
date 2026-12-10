@@ -16,11 +16,13 @@
 2. [Données et Corpus documentaire utilisé](#2-données-et-corpus-documentaire-utilisé)
 3. [Modèles IA configurés et stratégie multi-modèles](#3-modèles-ia-configurés-et-stratégie-multi-modèles)
 4. [Guide complet de l'interface utilisateur (avec captures)](#4-guide-complet-de-linterface-utilisateur)
-5. [Partie Agentic DataViz — Pipeline autonome et sécurité](#5-partie-agentic-dataviz)
-6. [Partie Agentic AI — Graphe LangGraph, MCP, RAG et Mémoire](#6-partie-agentic-ai)
-7. [Code & Installation pas à pas (Windows)](#7-code--installation-pas-à-pas-windows)
-8. [Tests déterministes et Vérification](#8-tests-déterministes-et-vérification)
-9. [Conclusion et Perspectives](#9-conclusion-et-perspectives)
+5. [Médiathèque Archives NASA & Galerie de photos liées](#5-médiathèque-archives-nasa--galerie-de-photos-liées)
+6. [Partie Agentic DataViz — Pipeline autonome et sécurité](#6-partie-agentic-dataviz)
+7. [Partie Agentic AI — Graphe LangGraph, MCP, RAG et Mémoire](#7-partie-agentic-ai)
+8. [Code & Installation pas à pas (Windows)](#8-code--installation-pas-à-pas-windows)
+9. [Tests déterministes et Vérification](#9-tests-déterministes-et-vérification)
+10. [Impression personnelle](#10-impression-personnelle)
+11. [Conclusion et Perspectives](#11-conclusion-et-perspectives)
 
 ---
 
@@ -83,15 +85,15 @@ Pour concilier **réactivité en exécution locale** et **précision sur les tâ
 
 ## 4. Guide complet de l'interface utilisateur
 
-### 4.1 Barre latérale, préférences et personnalisation (`src/app.py`, `src/theme.py`, `src/i18n.py`)
+### 4.1 Barre latérale, préférences (langues FR/EN/தமிழ், mode sombre/clair) et personnalisation (`src/app.py`, `src/theme.py`, `src/i18n.py`)
 
-* **Préférences de langues :** bascule instantanée **FR / EN / தமிழ்** (470 clés traduites dynamiquement dans l'UI et dans les prompts LLM).
-* **Mode sombre et mode clair :** thème sombre cosmique par défaut et mode clair haute lisibilité (contraste WCAG 2.1 $\ge 4{,}5:1$).
+* **Préférences de langues (Français / Anglais / Tamoul) :** bascule instantanée entre **FR**, **EN** et **தமிழ்** sur **470 clés** traduites dynamiquement dans l'interface, les libellés de graphiques et les prompts envoyés au LLM (`?lang=fr`, `?lang=en`, `?lang=ta`).
+* **Mode sombre et mode clair :** l'interface propose un **mode sombre cosmique** par défaut (visible ci-dessous sur l'*Accueil* et l'*Assistant IA*) ainsi qu'un **mode clair** haute lisibilité activable d'un clic dans la barre latérale (ou via `?theme=light`), tous deux conformes aux exigences de contraste **WCAG 2.1 ($\ge 4{,}5:1$)**.
 * **Sélecteur multi-modèles IA :** menu déroulant dans la barre latérale + bouton cliquable `Modèle : <actif>` dans l'Assistant IA.
 * **Infos personnelles & changement de skin / avatar :** carte profil en bas de la barre latérale avec bouton **`+`** ouvrant un sélecteur de **9 skins/avatars cosmiques** (persistance `localStorage`, navigation clavier et tactile 44 px).
 * **Livrables en pied de page :** 4 boutons de téléchargement direct sur chaque page (`Fiche de choix (PDF)`, `Fiche de choix (MD)`, `Rapport (PDF)`, `Rapport (MD)`).
 
-### 4.2 Catégorie 1 — Accueil (`src/ui_home.py`)
+### 4.2 Catégorie 1 — Accueil (`src/ui_home.py`, mode sombre)
 
 Présente le projet, les indicateurs clés du catalogue (`6 473` exoplanètes, `24` variables, méthodes de détection, période) et les accès rapides vers chaque module.
 
@@ -129,19 +131,36 @@ Propose **12 types de graphiques WebGL**, des filtres synchronisés (méthode, a
 
 ![Explorateur visuel — Tableur interactif](docs/images/explorer-table.png)
 
-### 4.5 Catégorie 4 — Informations sur le dataset & Archives NASA (`src/ui_about.py`, `src/ui_archives.py`)
+### 4.5 Catégorie 4 — Informations sur le dataset (`src/ui_about.py`)
 
-Affiche les statistiques clés, la section **1. Conformité technique (Code & Données)** avec liens directs (table NASA `PSCompPars`, API TAP CSV, GitHub CSV, `data/corpus/`, `fiche_choix_donnees.md`), la capture HD du dataset, le dictionnaire bilingue des 24 variables, les diagnostics Parquet et la médiathèque **Archives NASA** (recherche API NASA, import $\le 10$ Mo, déduplication SHA-256, miniatures WebP, tags).
+Affiche les statistiques clés, la section **1. Conformité technique (Code & Données)** avec liens directs (table NASA `PSCompPars`, API TAP CSV, GitHub CSV, `data/corpus/`, `fiche_choix_donnees.md`), la capture HD du dataset, le dictionnaire bilingue des 24 variables et les diagnostics mémoire/cache Parquet.
 
 ![Informations sur le dataset et conformité technique](docs/images/about-dataset.png)
 
-![Médiathèque Archives NASA](docs/images/archives-nasa.png)
+---
+
+## 5. Médiathèque Archives NASA & Galerie de photos liées (`src/ui_archives.py`)
+
+La section **Archives NASA** intègre une médiathèque scientifique complète permettant de rechercher dans l'API officielle *NASA Image and Video Library*, d'importer des visuels ($\le 10$ Mo) avec déduplication **SHA-256**, génération de miniatures **WebP**, filtrage par tags et édition des métadonnées (`assets/archives/metadata.json`).
+
+![Médiathèque Archives NASA dans l'interface](docs/images/archives-nasa.png)
+
+### Exemples de photos archivées et liées au domaine
+
+* **Satellite TESS — Chasseur d'exoplanètes en transit** (*NASA / GSFC · Wikimedia Commons*) — [Source](https://en.wikipedia.org/wiki/Transiting_Exoplanet_Survey_Satellite)
+![Satellite TESS — Chasseur d'exoplanètes en transit (NASA / GSFC)](assets/archives/d035ebeaf1d6.jpg)
+
+* **Piliers de la Création — Nébuleuse de l'Aigle (Spitzer `PIA03096`)** (*NASA / JPL-Caltech / CfA / ESA*) — [Source NASA](https://images.nasa.gov/details/PIA03096)
+![Piliers de la Création — Nébuleuse de l'Aigle (NASA Spitzer PIA03096)](assets/archives/4f4eda3cfff1.jpg)
+
+* **Saturne et son système d'anneaux (sonde Cassini)** (*NASA / JPL-Caltech / SSI*) — [Source](https://en.wikipedia.org/wiki/Saturn)
+![Saturne et son système d'anneaux (NASA Cassini)](assets/archives/e05c35082362.png)
 
 ---
 
-## 5. Partie Agentic DataViz
+## 6. Partie Agentic DataViz
 
-### 5.1 Le pipeline de visualisation autonome ([`src/viz_pipeline.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/viz_pipeline.py))
+### 6.1 Le pipeline de visualisation autonome ([`src/viz_pipeline.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/viz_pipeline.py))
 
 Appelable directement hors du graphe via `figures, journal = pipeline(df, demande)`, le pipeline suit cinq étapes bornées :
 
@@ -162,7 +181,7 @@ flowchart LR
 4. **Exécution isolée (`executer_isole`) :** double filtre (`INTERDITS` + `ast.parse`) bloquant `os`, `sys`, `subprocess`, `open()`, `eval()`, `exec()`, `__import__` et attributs *dunder* ; espace restreint avec `df.copy()`, `pd`, `px`, `go`, `np`, `make_subplots`.
 5. **Boucle de réparation bornée & Export (`pipeline`, `exporter_dashboard`) :** 3 essais maximum consignés dans `journal`, puis export dans un seul fichier HTML autonome.
 
-### 5.2 Approche classique ou générée par LLM
+### 6.2 Approche classique ou générée par LLM
 
 | Critère | Dashboard classique (écrit à la main) | Pipeline généré par LLM |
 | --- | --- | --- |
@@ -171,16 +190,16 @@ flowchart LR
 | **Coût & latence** | Développement initial élevé, exécution < 1 s | Latence d'inférence locale (atténuée par `llama3.2:latest`) ou coût API |
 | **Risques visuels** | Contrôle complet des échelles et palettes | Risque d'axe linéaire trompeur ou de mélange `Mass` / `M-R relationship` |
 
-### 5.3 Limite observée et correction (DataViz)
+### 6.3 Limite observée et correction (DataViz)
 
 * **Limite :** sur `size='pl_bmasse'`, le LLM omettait parfois `.dropna()` (provoquant une `ValueError` Plotly) et `qwen3:8b` consommait le budget `max_tokens` en réflexion interne.
 * **Correction :** réinjection code + erreur exacte dans la boucle de réparation (≤ 3 essais), compactage de `resumer()` à 3 128 caractères, `reasoning_effort="none"` pour `qwen3`, et modèle par défaut `llama3.2:latest`.
 
 ---
 
-## 6. Partie Agentic AI
+## 7. Partie Agentic AI
 
-### 6.1 Schéma du graphe (`StateGraph` — [`src/graph.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/graph.py))
+### 7.1 Schéma du graphe (`StateGraph` — [`src/graph.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/graph.py))
 
 ```mermaid
 flowchart TD
@@ -200,7 +219,7 @@ flowchart TD
 
 L'état partagé `EtatAssistant` gère `messages` (`add_messages`), `resume_conversation`, `destination`, `raisonnement_routeur`, `recommandation`, `figures` (JSON pur), `code`, `journal`, `remarque_humaine`, `dashboard` et `trace_outils`. Le checkpointer `InMemorySaver` assure la **mémoire court terme par `thread_id`**, la **compression de contexte long** (`SEUIL_MEMOIRE = 8`, conservation des 4 derniers messages via `RemoveMessage`) et la **reprise après `interrupt`** via `Command(resume=...)`.
 
-### 6.2 Workflow ou agent, branche par branche
+### 7.2 Workflow ou agent, branche par branche
 
 | Branche | Workflow ou agent | Justification |
 | --- | --- | --- |
@@ -208,22 +227,22 @@ L'état partagé `EtatAssistant` gère `messages` (`add_messages`), `resume_conv
 | **Analyse** | **Agent ReAct multi-outils** (`create_agent`, `recursion_limit=10`) | Combine librement `resumer_dataset`, `statistiques` et `filtrer_et_compter` sous contrainte stricte (« aucun chiffre sans calcul »). |
 | **Visualisation** | **Workflow déterministe** (boucle bornée + *human-in-the-loop*) | Enchaînement fixe et contrôlé jusqu'à l'`interrupt` humain avant export HTML. |
 
-### 6.3 Intérêt d'exposer les outils par MCP ([`src/mcp_server.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/mcp_server.py))
+### 7.3 Intérêt d'exposer les outils par MCP ([`src/mcp_server.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/mcp_server.py))
 
 Tous les outils (`resumer_dataset`, `statistiques`, `filtrer_et_compter`, `chercher_documentation`) sont servis par un unique serveur `FastMCP` en `stdio` via `MultiServerMCPClient` (**aucun outil dans le code de l'agent**). Cela garantit le **découplage**, des **contrats bornés avec erreurs lisibles** et l'**isolation des responsabilités**.
 
-### 6.4 Stratégie de découpage du corpus (RAG — [`src/rag.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/rag.py))
+### 7.4 Stratégie de découpage du corpus (RAG — [`src/rag.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/src/rag.py))
 
 Les **68 pages** du corpus sont découpées en **324 morceaux** (`TAILLE = 900`, `RECOUVREMENT = 180` caractères, soit 20 %) avec coupe sur les frontières naturelles, conservation des métadonnées `(source, page, chunk_index)`, embeddings locaux `ONNXMiniLM_L6_V2` et **rappel hybride lexical** pour les identifiants *snake_case* (`pl_bmassprov`, `pl_eqt`, `pscomppars`).
 
-### 6.5 Limite observée et correction (Agentic AI)
+### 7.5 Limite observée et correction (Agentic AI)
 
 * **Limite :** blocage (*deadlock*) de PyTorch dans le sous-processus MCP `stdio` sous Windows et sous-pondération des noms de colonnes techniques en recherche purement vectorielle.
 * **Correction :** passage à `ONNXMiniLM_L6_V2` (ONNX Runtime, redirection `stdout → stderr`), suppression de l'import Plotly au démarrage du serveur MCP, et ajout du bonus lexical hybride.
 
 ---
 
-## 7. Code & Installation pas à pas (Windows)
+## 8. Code & Installation pas à pas (Windows)
 
 ### Installation pas à pas (Windows)
 
@@ -268,13 +287,21 @@ python scenarios\run_scenarios.py
 
 ---
 
-## 8. Tests déterministes et Vérification
+## 9. Tests déterministes et Vérification
 
 La suite [`tests/test_projet.py`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/tests/test_projet.py) valide **18 tests unitaires déterministes** (sans appel LLM) couvrant : la conformité du dataset et du corpus, l'ordre des champs Pydantic CoT, le blocage de sécurité de l'exécution isolée, les contrats MCP, l'export HTML multi-figures, l'UI complète (Accueil, HITL LangGraph, Explorateur IA, 3 langues × 470 clés, contraste WCAG, chronomètre, avatars, Archives NASA, visuels inline).
 
 ---
 
-## 9. Conclusion et Perspectives
+## 10. Impression personnelle
+
+J'ai vraiment apprécié la réalisation de ce projet **Exoplanet Studio** : il m'a permis de relier concrètement l'ensemble des notions vues en *Agentic DataViz* et en *Agentic AI* autour d'un domaine scientifique passionnant (l'astrophysique et les exoplanètes). La mise en place du graphe LangGraph avec validation humaine (`interrupt`), du serveur MCP `stdio` séparé, du RAG hybride sur 68 pages scientifiques et de l'interface Streamlit multi-pages (mode sombre/clair, FR/EN/தமிழ், Archives NASA, Explorateur WebGL) a été particulièrement formatrice.
+
+En revanche, le principal point de friction rencontré en conditions réelles concerne **le temps de réponse des modèles locaux** : lorsque l'on pose une question à l'Assistant IA, le modèle (en particulier `qwen3:8b` exécuté localement sur CPU) prend parfois plusieurs dizaines de secondes pour enchaîner le routage, l'appel d'outil MCP et la génération structurée. C'est précisément pour répondre à cette contrainte que j'ai intégré `reasoning_effort="none"`, défini **`llama3.2:latest`** comme modèle par défaut et ajouté un **sélecteur multi-modèles à chaud** dans l'interface.
+
+---
+
+## 11. Conclusion et Perspectives
 
 **Exoplanet Studio** répond à l'ensemble des **12 composants** et contraintes du cahier des charges (*Agentic DataViz* et *Agentic AI*), en combinant rigueur scientifique (citations traçables, zéro chiffre sans calcul MCP, exécution isolée) et expérience utilisateur moderne (multi-modèles Ollama à chaud avec `llama3.2:latest` par défaut, WebGL, multilingue FR/EN/தமிழ், export PDF/HTML).
 

@@ -1,5 +1,3 @@
-![Logo Université Paris 8](docs/images/logo_paris8.svg)
-
 # Exoplanet Studio – Analyse de données exoplanètes augmentée
 
 **Université Paris 8 · Master 2 I2A · Laboratoire LIASD (EA 4383)**  
