@@ -3,7 +3,7 @@
 # Rapport de projet — Analyste de données augmenté (*Exoplanet Studio*)
 
 **Étudiant :** ANTON NELCON Steve · **Formation :** Master 2 I2A — Université Paris 8  
-**Cours :** *Agentic DataViz* & *Agentic AI* (Enseignant : Pr Mehdi Ammi — Laboratoire LIASD, EA 4383)  
+**Cours :** *Agentic DataViz* & *Agentic AI* (Enseignant : Pr Mehdi Ammi)  
 **Domaine :** Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*, table `pscomppars`)  
 **Dépôt GitHub :** [github.com/an-Steve/Exoplanet-Studio](https://github.com/an-Steve/Exoplanet-Studio)  
 **Sources :** [Table `PSCompPars` (NASA)](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars) · [`data/exoplanets.csv`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv) · [Fiche de choix des données](fiche_choix_donnees.md)
@@ -22,7 +22,8 @@
 8. [Code & Installation pas à pas (Windows)](#8-code--installation-pas-à-pas-windows)
 9. [Tests déterministes et Vérification](#9-tests-déterministes-et-vérification)
 10. [Impression personnelle](#10-impression-personnelle)
-11. [Conclusion et Perspectives](#11-conclusion-et-perspectives)
+11. [Conclusion](#11-conclusion)
+12. [Pistes d'amélioration](#12-pistes-damélioration)
 
 ---
 
@@ -324,14 +325,23 @@ En revanche, le principal point de friction rencontré en conditions réelles co
 
 ---
 
-## 11. Conclusion et Perspectives
+## 11. Conclusion
 
-**Exoplanet Studio** répond à l'ensemble des **12 composants** et contraintes du cahier des charges (*Agentic DataViz* et *Agentic AI*), en combinant rigueur scientifique (citations traçables, zéro chiffre sans calcul MCP, exécution isolée) et expérience utilisateur moderne (multi-modèles Ollama à chaud avec `llama3.2:latest` par défaut, WebGL, multilingue FR/EN/தமிழ், export PDF/HTML).
+**Exoplanet Studio** répond à l'ensemble des **12 composants** et contraintes du cahier des charges (*Agentic DataViz* et *Agentic AI*), en combinant rigueur scientifique (citations traçables `(fichier, page)`, zéro chiffre sans calcul MCP, exécution Plotly isolée par AST) et expérience utilisateur moderne (multi-modèles Ollama à chaud avec `llama3.2:latest` par défaut, WebGL, multilingue FR/EN/தமிழ், export PDF/HTML, Archives NASA).
 
-**Perspectives d'amélioration :**
-* Remplacer `InMemorySaver` par un checkpointer persistant (SQLite/PostgreSQL) pour conserver l'historique entre redémarrages serveur.
-* Exécuter le code Plotly généré dans un conteneur isolé dédié pour un déploiement multi-utilisateurs en production.
-* Enrichir le corpus RAG avec des bulletins d'observations TESS/JWST actualisés automatiquement.
+---
+
+## 12. Pistes d'amélioration
+
+Pour faire évoluer **Exoplanet Studio** vers un outil de production et réduire encore la latence perçue en environnement local, plusieurs axes d'amélioration ont été identifiés :
+
+| Horizon | Axe d'amélioration | Bénéfice attendu |
+| --- | --- | --- |
+| **Court terme** | **Optimisation de la latence locale** : activer le streaming token par token dans `src/ui_assistant.py` et supprimer les appels LLM secondaires de post-traitement lorsque la sortie est déjà conforme. | Réponse perçue quasi immédiate dès le premier token, même sur CPU avec `qwen3:8b` ou `llama3.2:latest`. |
+| **Court terme** | **Cache sémantique & MCP persistant** : conserver le processus serveur MCP `stdio` ouvert entre les tours et mettre en cache les requêtes RAG/statistiques fréquentes. | Économie de 1 à 5 s par appel d'outil MCP. |
+| **Moyen terme** | **Mémoire persistante (SQLite / PostgreSQL)** : remplacer `InMemorySaver` dans `src/graph.py` par un checkpointer persistant (`SqliteSaver`). | Conservation complète des conversations et des `thread_id` après redémarrage du serveur. |
+| **Moyen terme** | **Isolation renforcée (Conteneur / Sous-processus)** : exécuter `executer_isole()` dans un conteneur Docker ou un sous-processus à timeout strict (`ulimit` CPU/RAM). | Sécurité de niveau production pour un déploiement multi-utilisateurs sur Streamlit Cloud. |
+| **Long terme** | **Actualisation automatique du corpus & données** : synchronisation planifiée avec l'API TAP NASA (`pscomppars`) et ajout de bulletins d'observations **TESS / JWST**. | Catalogue et documentation scientifique toujours à jour sans intervention manuelle. |
 
 ---
 
