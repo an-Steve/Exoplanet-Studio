@@ -188,6 +188,18 @@ python src\rag.py
 python scenarios\run_scenarios.py
 ```
 
+## Choix des données (`02_choix_des_donnees.md`)
+
+Le choix complet est détaillé dans [fiche_choix_donnees.md](fiche_choix_donnees.md) ([version PDF](fiche_choix_donnees.pdf)) :
+
+* **Domaine :** Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*, table `pscomppars`).
+* **Dataset (`data/exoplanets.csv`) :** **6 473 lignes** ($\ge 1\,000$), **17 colonnes numériques** ($\ge 3$ : `pl_orbper`, `pl_orbsmax`, `pl_rade`, `pl_bmasse`, `pl_orbeccen`, `pl_insol`, `pl_eqt`, `st_teff`, `st_rad`, `st_mass`, `st_met`, `st_logg`, `sy_dist`, `sy_vmag`, `disc_year`, `sy_snum`, `sy_pnum`), **7 colonnes catégorielles** ($\ge 2$ : `discoverymethod`, `disc_locale`, `disc_facility`, `pl_bmassprov`, `st_spectype`, `hostname`, `pl_name`), licence **NASA Open Data** (Domaine public).
+* **Complémentarité Dataset ↔ Corpus :** le corpus documente les unités et définitions exactes de `pscomppars` (`pl_bmassprov`, différences `ps` / `pscomppars`) tout en apportant l'interprétation astrophysique (fossé des rayons de Fulton entre $1{,}5$ et $2{,}0\,R_\oplus$, biais observationnels).
+* **Trois questions types mobilisant les deux sources :**
+  1. *Documentation (RAG) :* « Que signifie la colonne `pl_bmassprov` et pourquoi faut-il y prêter attention lors d'une analyse masse-rayon ? Qu'est-ce que le fossé des rayons (*Radius Valley*) ? Cite tes sources. »
+  2. *Analyse (ReAct + MCP) :* « Quelle méthode de découverte a détecté le plus d'exoplanètes, quel est le rayon moyen (`pl_rade`) par méthode et combien d'exoplanètes ont un rayon inférieur à 2 rayons terrestres ? »
+  3. *Visualisation (DataViz) :* « Fais un dashboard en 3 graphiques qui résume les découvertes d'exoplanètes : évolution annuelle, répartition des méthodes et relation période orbitale – rayon planétaire. »
+
 ### Corpus documentaire utilisé (`data/corpus/` · 68 pages)
 
 | # | Fichier dans `data/corpus/` | Contenu & Rôle dans le RAG | Source officielle & Lien | Pages |
@@ -212,7 +224,7 @@ python scenarios\run_scenarios.py
 ### Documentation & livrables
 
 - [Fiche de choix des données (MD)](fiche_choix_donnees.md) · [Version PDF](fiche_choix_donnees.pdf) — domaine, sources, justification et 3 questions types.
-- [Rapport complet du projet (MD)](rapport.md) · [Version PDF (11+ pages)](rapport.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI et conclusion.
+- [Rapport complet du projet (MD)](rapport.md) · [Version PDF (19 pages)](rapport.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI, piste d'amélioration et annexe.
 - [Documentation pédagogique](docs/01_cahier_des_charges.md) — cahier des charges, architecture et grille d'évaluation.
 
 ---
