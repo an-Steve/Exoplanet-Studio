@@ -338,11 +338,11 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
     # afin que l'utilisateur voie en un coup d'œil l'état réel de préparation du projet.
     root_dir = Path(__file__).resolve().parent.parent
     chroma_ok = (root_dir / "chroma_db" / "chroma.sqlite3").exists()
-    fiche_ok = (root_dir / "fiche_choix_donnees.md").exists()
+    fiche_ok = (root_dir / "livrables" / "fiche_choix_donnees.md").exists()
     github_repo_url = "https://github.com/an-Steve/Exoplanet-Studio"
     github_csv_url = f"{github_repo_url}/blob/main/data/exoplanets.csv"
     github_corpus_url = f"{github_repo_url}/tree/main/data/corpus"
-    github_fiche_url = f"{github_repo_url}/blob/main/fiche_choix_donnees.md"
+    github_fiche_url = f"{github_repo_url}/blob/main/livrables/fiche_choix_donnees.md"
 
     is_fr = lang == "fr"
     st.subheader(
@@ -575,11 +575,11 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
     with st.expander(t("about_compliance_heading", lang), expanded=True):
         root_dir = Path(__file__).resolve().parent.parent
         chroma_ok = (root_dir / "chroma_db" / "chroma.sqlite3").exists()
-        fiche_ok = (root_dir / "fiche_choix_donnees.md").exists()
+        fiche_ok = (root_dir / "livrables" / "fiche_choix_donnees.md").exists()
         scenarios_md_ok = (root_dir / "scenarios" / "scenarios.md").exists()
         scenarios_html_ok = (root_dir / "scenarios" / "S3_dashboard.html").exists()
-        rapport_md_ok = (root_dir / "rapport.md").exists()
-        rapport_pdf_ok = (root_dir / "rapport_MiniProjet_ANTONNELCON_Steve.pdf").exists()
+        rapport_md_ok = (root_dir / "livrables" / "rapport.md").exists()
+        rapport_pdf_ok = (root_dir / "livrables" / "rapport_MiniProjet_ANTONNELCON_Steve.pdf").exists()
 
         c_crit = t("about_comp_col_criterion", lang)
         c_req = t("about_comp_col_req", lang)

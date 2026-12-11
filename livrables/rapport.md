@@ -1,4 +1,4 @@
-<img src="docs/images/logo_paris8.svg" alt="Logo Université Paris 8" align="right" height="44" />
+<img src="../docs/images/logo_paris8.svg" alt="Logo Université Paris 8" align="right" height="44" />
 
 # Rapport de projet — Analyste de données augmenté (*Exoplanet Studio*)
 
@@ -101,19 +101,19 @@ Pour concilier **réactivité en exécution locale** et **précision sur les tâ
 
 | Capture | Page / Onglet | Ce que montre l'interface |
 | --- | --- | --- |
-| ![Accueil](docs/images/home-overview.png) | **Accueil** (`src/ui_home.py`) | Tableau de bord d'introduction en mode sombre : KPI du catalogue (`6 473` exoplanètes, `24` variables), accès rapides vers l'Assistant, l'Explorateur et le Dataset. |
-| ![Assistant Accueil](docs/images/assistant-home.png) | **Assistant IA — Accueil** (`src/ui_assistant.py`) | Badge `LangGraph · MCP · RAG`, sélecteur cliquable `Modèle : ...` (Ollama par défaut), `thread_id`, *Nouvelle conversation*, *Historique* et suggestions. |
-| ![Assistant Chat](docs/images/assistant-chat.png) | **Assistant IA — Conversation** (`src/ui_assistant.py`) | Réponse complète en 5 blocs : phrases sourcées, image, schémas `Mermaid`/`Chart.js`, sources `[1]`/`[2]`, 3 relances et barre d'actions (*Écouter*, *Copier*, *PDF*, *Feedback*). |
-| ![Wizard](docs/images/explorer-wizard.png) | **Explorateur — Wizard IA** (`src/ui_explorer.py`) | Assistant de choix guidé permettant de sélectionner ou décrire l'un des **12 types de graphiques WebGL** avec aperçus SVG. |
-| ![Dashboard IA](docs/images/explorer-dashboard-ai.png) | **Explorateur — Dashboard IA** (`src/explorer_ai_engine.py`) | Carte **lavande** « Récap de votre demande », analyse en 3 lignes (*Lecture du graphique*), badges de compatibilité et export PNG/SVG/HTML autonome. |
-| ![Vue d'ensemble](docs/images/explorer-overview.png) | **Explorateur — Vue d'ensemble** (`src/ui_explorer.py`) | Distributions principales des exoplanètes filtrées en temps réel via les contrôles latéraux (méthode, année, rayon, clipping P99). |
-| ![Diagrammes physiques](docs/images/explorer-physics.png) | **Explorateur — Diagrammes physiques** (`src/ui_explorer.py`) | Nuages de points WebGL masse-rayon, période orbitale et mise en évidence des bandes du fossé de Fulton (*Radius Valley*). |
-| ![Étoiles](docs/images/explorer-stars.png) | **Explorateur — Étoiles & Habitabilité** (`src/ui_explorer.py`) | Relations température stellaire ($T_\text{eff}$), insolation ($S_\oplus$) et zone habitable des systèmes hôtes. |
-| ![Tableur](docs/images/explorer-table.png) | **Explorateur — Tableur** (`src/ui_explorer.py`) | Tableur interactif filtré avec recherche par colonne, tri et export CSV direct. |
-| ![Dataset](docs/images/about-dataset.png) | **Informations sur le dataset** (`src/ui_about.py`) | KPI dynamiques, section **Conformité technique** avec liens GitHub/NASA/CSV, capture HD du CSV, dictionnaire des 24 variables et cache Parquet. |
-| ![Mode clair](docs/images/ui-light-mode.png) | **Mode clair** (`?theme=light`) | Thème clair haute lisibilité conforme **WCAG 2.1** ($\ge 4{,}5:1$), activable d'un clic depuis la barre latérale. |
-| ![Langue anglaise](docs/images/ui-lang-en.png) | **Interface en anglais (EN)** (`?lang=en`) | Traduction dynamique complète de l'interface, des libellés et des métriques (470 clés i18n). |
-| ![Langue tamoule](docs/images/ui-lang-ta.png) | **Interface en tamoul (தமிழ்)** (`?lang=ta`) | Bascule instantanée en tamoul sur l'ensemble de la navigation, des KPI et des boutons d'action. |
+| ![Accueil](../docs/images/home-overview.png) | **Accueil** (`src/ui_home.py`) | Tableau de bord d'introduction en mode sombre : KPI du catalogue (`6 473` exoplanètes, `24` variables), accès rapides vers l'Assistant, l'Explorateur et le Dataset. |
+| ![Assistant Accueil](../docs/images/assistant-home.png) | **Assistant IA — Accueil** (`src/ui_assistant.py`) | Badge `LangGraph · MCP · RAG`, sélecteur cliquable `Modèle : ...` (Ollama par défaut), `thread_id`, *Nouvelle conversation*, *Historique* et suggestions. |
+| ![Assistant Chat](../docs/images/assistant-chat.png) | **Assistant IA — Conversation** (`src/ui_assistant.py`) | Réponse complète en 5 blocs : phrases sourcées, image, schémas `Mermaid`/`Chart.js`, sources `[1]`/`[2]`, 3 relances et barre d'actions (*Écouter*, *Copier*, *PDF*, *Feedback*). |
+| ![Wizard](../docs/images/explorer-wizard.png) | **Explorateur — Wizard IA** (`src/ui_explorer.py`) | Assistant de choix guidé permettant de sélectionner ou décrire l'un des **12 types de graphiques WebGL** avec aperçus SVG. |
+| ![Dashboard IA](../docs/images/explorer-dashboard-ai.png) | **Explorateur — Dashboard IA** (`src/explorer_ai_engine.py`) | Carte **lavande** « Récap de votre demande », analyse en 3 lignes (*Lecture du graphique*), badges de compatibilité et export PNG/SVG/HTML autonome. |
+| ![Vue d'ensemble](../docs/images/explorer-overview.png) | **Explorateur — Vue d'ensemble** (`src/ui_explorer.py`) | Distributions principales des exoplanètes filtrées en temps réel via les contrôles latéraux (méthode, année, rayon, clipping P99). |
+| ![Diagrammes physiques](../docs/images/explorer-physics.png) | **Explorateur — Diagrammes physiques** (`src/ui_explorer.py`) | Nuages de points WebGL masse-rayon, période orbitale et mise en évidence des bandes du fossé de Fulton (*Radius Valley*). |
+| ![Étoiles](../docs/images/explorer-stars.png) | **Explorateur — Étoiles & Habitabilité** (`src/ui_explorer.py`) | Relations température stellaire ($T_\text{eff}$), insolation ($S_\oplus$) et zone habitable des systèmes hôtes. |
+| ![Tableur](../docs/images/explorer-table.png) | **Explorateur — Tableur** (`src/ui_explorer.py`) | Tableur interactif filtré avec recherche par colonne, tri et export CSV direct. |
+| ![Dataset](../docs/images/about-dataset.png) | **Informations sur le dataset** (`src/ui_about.py`) | KPI dynamiques, section **Conformité technique** avec liens GitHub/NASA/CSV, capture HD du CSV, dictionnaire des 24 variables et cache Parquet. |
+| ![Mode clair](../docs/images/ui-light-mode.png) | **Mode clair** (`?theme=light`) | Thème clair haute lisibilité conforme **WCAG 2.1** ($\ge 4{,}5:1$), activable d'un clic depuis la barre latérale. |
+| ![Langue anglaise](../docs/images/ui-lang-en.png) | **Interface en anglais (EN)** (`?lang=en`) | Traduction dynamique complète de l'interface, des libellés et des métriques (470 clés i18n). |
+| ![Langue tamoule](../docs/images/ui-lang-ta.png) | **Interface en tamoul (தமிழ்)** (`?lang=ta`) | Bascule instantanée en tamoul sur l'ensemble de la navigation, des KPI et des boutons d'action. |
 
 ### 4.3 Anatomie d'une réponse de l'Assistant IA (5 blocs structurés)
 
@@ -295,7 +295,7 @@ python scenarios\run_scenarios.py
 
 ### Notebook d'exploration (`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`)
 
-Le notebook [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) (déjà exécuté de haut en bas sans erreur avec toutes ses sorties conservées) regroupe les 10 sections du cahier des charges ainsi qu'une **Partie Bonus** (questions multimodales avec génération d'images, comparaison des modèles LLM et schéma d'architecture) : contexte et questions métier, source (`data/SOURCE.md`), chargement et nettoyage de `data/exoplanets.csv`, 3 graphiques exploratoires Plotly commentés, tests directs des 4 tools MCP (`mcp_exoplanet_server.py`), tests des 3 questions de l'agent (`agent.py` / `run_agent` avec `thread_id="test"`), génération du dashboard (`viz.py` -> `assets/dashboard.html`), limites, conclusion et bannière finale.
+Le notebook [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](../notebooks/01_exploration_ANTONNELCON_Steve.ipynb) (déjà exécuté de haut en bas sans erreur avec toutes ses sorties conservées) regroupe les 10 sections du cahier des charges ainsi qu'une **Partie Bonus** (questions multimodales avec génération d'images, comparaison des modèles LLM et schéma d'architecture) : contexte et questions métier, source (`data/SOURCE.md`), chargement et nettoyage de `data/exoplanets.csv`, 3 graphiques exploratoires Plotly commentés, tests directs des 4 tools MCP (`mcp_exoplanet_server.py`), tests des 3 questions de l'agent (`agent.py` / `run_agent` avec `thread_id="test"`), génération du dashboard (`viz.py` -> `assets/dashboard.html`), limites, conclusion et bannière finale.
 
 > **Important (choix du kernel dans l'éditeur) :** si vous relancez `notebooks/01_exploration_ANTONNELCON_Steve.ipynb` dans VS Code ou Jupyter, sélectionnez bien le kernel **`.venv\Scripts\python.exe`** en haut à droite (et non le Python global) afin de disposer de `chromadb`, `mcp`, `langgraph` et `plotly` — sinon la recherche documentaire renverra `No module named 'chromadb'`. Assurez-vous également qu'Ollama (`llama3.2`) est démarré en local.
 
@@ -334,7 +334,7 @@ TOUS LES TESTS DÉTERMINISTES SONT PASSÉS.
 
 ### Scénarios de test de l'agent (3 questions — `run_agent` avec `thread_id="test"`)
 
-Dans la section 7 de [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb), l'agent LangGraph (`agent.py`) est évalué sur un enchaînement de **3 questions progressives** partageant le même `thread_id="test"` :
+Dans la section 7 de [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](../notebooks/01_exploration_ANTONNELCON_Steve.ipynb), l'agent LangGraph (`agent.py`) est évalué sur un enchaînement de **3 questions progressives** partageant le même `thread_id="test"` :
 
 | Scénario | Type | Question posée | Outils MCP appelés | Résultat observé |
 |---|---|---|---|---|

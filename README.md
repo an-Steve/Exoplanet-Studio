@@ -192,9 +192,12 @@ Exoplanet-Studio/
 ├── tests/
 │   └── test_projet.py          18 tests unitaires déterministes (sans appel LLM)
 ├── docs/                       Cahier des charges, architecture, captures UI
-├── fiche_choix_donnees.md      Fiche de validation du dataset et du corpus
-├── rapport.md                  Rapport de synthèse (DataViz + Agentic AI)
-└── questions_oral_ANTONNELCON_Steve.pdf  Réponses préparées aux questions d'oral (section 7)
+└── livrables/
+    ├── fiche_choix_donnees.md              Fiche de validation du dataset et du corpus
+    ├── fiche_choix_donnes_Steve.pdf        Version PDF de la fiche de choix
+    ├── rapport.md                          Rapport de synthèse (DataViz + Agentic AI)
+    ├── rapport_MiniProjet_ANTONNELCON_Steve.pdf  Version PDF paginée du rapport
+    └── questions_oral_ANTONNELCON_Steve.pdf      Réponses préparées aux questions d'oral (section 7)
 ```
 
 ### Commandes utiles
@@ -210,20 +213,20 @@ python src\rag.py
 python scenarios\run_scenarios.py
 ```
 
-### Notebook d'exploration (`notebooks/01_exploration.ipynb`)
+### Notebook d'exploration (`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`)
 
-Le notebook [`notebooks/01_exploration.ipynb`](notebooks/01_exploration.ipynb) est déjà exécuté de haut en bas sans erreur (sorties conservées) et couvre l'exploration, le nettoyage, les 3 graphiques Plotly, les tests des 4 tools MCP (`mcp_exoplanet_server.py`), les 3 questions de l'agent (`agent.py`) et la génération de [`assets/dashboard.html`](assets/dashboard.html) (`viz.py`).
+Le notebook [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) est déjà exécuté de haut en bas sans erreur (sorties conservées) et couvre l'exploration, le nettoyage, les 3 graphiques Plotly, les tests des 4 tools MCP (`mcp_exoplanet_server.py`), les 3 questions de l'agent (`agent.py`), la génération de [`assets/dashboard.html`](assets/dashboard.html) (`viz.py`), ainsi que la Partie Bonus (questions multimodales avec images, comparaison LLM et schéma d'architecture).
 
-> **Rappel (choix du kernel) :** si vous relancez `notebooks/01_exploration.ipynb` dans votre éditeur (VS Code / Jupyter), sélectionnez bien le kernel **`.venv\Scripts\python.exe`** en haut à droite (afin d'éviter l'erreur `No module named 'chromadb'` du Python global) et vérifiez qu'Ollama (`llama3.2`) est lancé.
+> **Rappel (choix du kernel) :** si vous relancez `notebooks/01_exploration_ANTONNELCON_Steve.ipynb` dans votre éditeur (VS Code / Jupyter), sélectionnez bien le kernel **`.venv\Scripts\python.exe`** en haut à droite (afin d'éviter l'erreur `No module named 'chromadb'` du Python global) et vérifiez qu'Ollama (`llama3.2`) est lancé.
 
 ```powershell
 # Ré-exécuter le notebook complet depuis le terminal
-.\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks\01_exploration.ipynb
+.\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks\01_exploration_ANTONNELCON_Steve.ipynb
 ```
 
 ## Choix des données (`02_choix_des_donnees.md`)
 
-Le choix complet est détaillé dans [fiche_choix_donnees.md](fiche_choix_donnees.md) ([version PDF](fiche_choix_donnees.pdf)) :
+Le choix complet est détaillé dans [livrables/fiche_choix_donnees.md](livrables/fiche_choix_donnees.md) ([version PDF](livrables/fiche_choix_donnes_Steve.pdf)) :
 
 | Élément | Détail |
 | --- | --- |
@@ -264,12 +267,12 @@ Le choix complet est détaillé dans [fiche_choix_donnees.md](fiche_choix_donnee
 
 ### Documentation & livrables
 
-- [Notebook d'exploration, tests MCP & agent](notebooks/01_exploration.ipynb) — exploration, nettoyage, 3 graphiques Plotly, tests MCP, 3 questions agent et génération de [`assets/dashboard.html`](assets/dashboard.html).
-- [Réponses aux questions d'oral (PDF)](questions_oral_ANTONNELCON_Steve.pdf) — réponses détaillées aux 11 questions de la section 7 du cahier des charges.
+- [Notebook d'exploration, tests MCP & agent](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) — exploration, nettoyage, 3 graphiques Plotly, tests MCP, 3 questions agent, Partie Bonus et génération de [`assets/dashboard.html`](assets/dashboard.html).
+- [Réponses aux questions d'oral (PDF)](livrables/questions_oral_ANTONNELCON_Steve.pdf) — réponses détaillées aux 11 questions de la section 7 du cahier des charges.
 - [Source des données (`data/SOURCE.md`)](data/SOURCE.md) — URL, date de récupération, licence et dictionnaire des 24 colonnes.
 - [Schéma d'architecture (`assets/architecture.png`)](assets/architecture.png) — vue d'ensemble Streamlit → LangGraph → MCP stdio → Données.
-- [Fiche de choix des données (MD)](fiche_choix_donnees.md) · [Version PDF](fiche_choix_donnees.pdf) — domaine, sources, justification et 3 questions types.
-- [Rapport complet du projet (MD)](rapport.md) · [Version PDF (19 pages)](rapport.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI, piste d'amélioration et annexe.
+- [Fiche de choix des données (MD)](livrables/fiche_choix_donnees.md) · [Version PDF](livrables/fiche_choix_donnes_Steve.pdf) — domaine, sources, justification et 3 questions types.
+- [Rapport complet du projet (MD)](livrables/rapport.md) · [Version PDF (18 pages)](livrables/rapport_MiniProjet_ANTONNELCON_Steve.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI, scénarios agent, piste d'amélioration et annexe.
 - [Documentation pédagogique](docs/01_cahier_des_charges.md) — cahier des charges, architecture et grille d'évaluation.
 
 ### Galerie des planètes & exoplanètes (issue de l'interface `Archives NASA`)
