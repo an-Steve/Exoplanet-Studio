@@ -74,6 +74,7 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
 # 4 Configurer le LLM (ex. Ollama)
+ollama pull llama3.2
 Copy-Item .env.example .env
 # Modifier .env  LLM_BASE_URL, LLM_MODEL, etc.
 
@@ -81,7 +82,7 @@ Copy-Item .env.example .env
 python tests\test_projet.py
 
 # 6 Démarrer lapplication
-streamlit run src\app.py
+python -m streamlit run app.py
 ```
 
 Ouvrez votre navigateur sur `http://localhost:8509` (ou le port affiché).  Le thème sombre est activé par défaut; utilisez le sélecteur davatars en hautàdroite pour passer au clair.
@@ -154,8 +155,19 @@ flowchart TD
 
 ```text
 Exoplanet-Studio/
+├── README.md                   Documentation principale du projet
+├── requirements.txt            Dépendances Python
+├── app.py                      Point d'entrée Streamlit racine (`python -m streamlit run app.py`)
+├── agent.py                    Point d'entrée agent (`run_agent(question, thread_id)`)
+├── viz.py                      Tool local `@tool make_dashboard` -> `assets/dashboard.html`
+├── mcp_exoplanet_server.py     Serveur MCP racine (4 tools retournant `str`)
+├── notebooks/
+│   └── 01_exploration.ipynb    Exploration, nettoyage, tests MCP, agent et dashboard
+├── assets/
+│   ├── architecture.png        Schéma d'architecture du projet
+│   └── dashboard.html          Dashboard Plotly multi-graphiques généré par `viz.py`
 ├── src/
-│   ├── app.py                  Point d'entrée Streamlit & navigation
+│   ├── app.py                  Interface Streamlit multipage & navigation
 │   ├── graph.py                StateGraph LangGraph, routeur, mémoire, interrupt
 │   ├── mcp_server.py           Serveur MCP stdio (4 outils bornés)
 │   ├── rag.py                  Indexation et recherche hybride ChromaDB
@@ -169,6 +181,7 @@ Exoplanet-Studio/
 │   └── check_setup.py          Vérification de l'environnement et du LLM
 ├── data/
 │   ├── exoplanets.csv          Catalogue NASA pscomppars (6 473 exoplanètes)
+│   ├── SOURCE.md               URL, date de récupération, licence et 24 colonnes
 │   └── corpus/                 Corpus documentaire (68 pages, 4 sources)
 ├── chroma_db/                  Base vectorielle ChromaDB pré-indexée
 ├── scenarios/
@@ -178,7 +191,7 @@ Exoplanet-Studio/
 ├── docs/                       Cahier des charges, architecture, captures UI
 ├── fiche_choix_donnees.md      Fiche de validation du dataset et du corpus
 ├── rapport.md                  Rapport de synthèse (DataViz + Agentic AI)
-└── requirements.txt            Dépendances Python
+└── questions_oral.pdf          Réponses préparées aux questions d'oral (section 7)
 ```
 
 ### Commandes utiles
@@ -237,6 +250,10 @@ Le choix complet est détaillé dans [fiche_choix_donnees.md](fiche_choix_donnee
 
 ### Documentation & livrables
 
+- [Notebook d'exploration, tests MCP & agent](notebooks/01_exploration.ipynb) — exploration, nettoyage, 3 graphiques Plotly, tests MCP, 3 questions agent et génération de [`assets/dashboard.html`](assets/dashboard.html).
+- [Réponses aux questions d'oral (PDF)](questions_oral.pdf) — réponses détaillées aux 11 questions de la section 7 du cahier des charges.
+- [Source des données (`data/SOURCE.md`)](data/SOURCE.md) — URL, date de récupération, licence et dictionnaire des 24 colonnes.
+- [Schéma d'architecture (`assets/architecture.png`)](assets/architecture.png) — vue d'ensemble Streamlit → LangGraph → MCP stdio → Données.
 - [Fiche de choix des données (MD)](fiche_choix_donnees.md) · [Version PDF](fiche_choix_donnees.pdf) — domaine, sources, justification et 3 questions types.
 - [Rapport complet du projet (MD)](rapport.md) · [Version PDF (19 pages)](rapport.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI, piste d'amélioration et annexe.
 - [Documentation pédagogique](docs/01_cahier_des_charges.md) — cahier des charges, architecture et grille d'évaluation.
