@@ -34,6 +34,9 @@
 | **Explorateur visuel – Tableur** | ![Tableur](docs/images/explorer-table.png) |
 | **À propos du dataset** | ![Dataset](docs/images/about-dataset.png) |
 | **Archives NASA** | ![Archives NASA](docs/images/archives-nasa.png) |
+| **Mode clair (WCAG $\ge 4{,}5:1$)** | ![Mode clair](docs/images/ui-light-mode.png) |
+| **Interface en anglais (EN)** | ![Langue anglaise](docs/images/ui-lang-en.png) |
+| **Interface en tamoul (தமிழ்)** | ![Langue tamoule](docs/images/ui-lang-ta.png) |
 
 ---
 

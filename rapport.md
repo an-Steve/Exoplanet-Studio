@@ -109,6 +109,9 @@ Pour concilier **réactivité en exécution locale** et **précision sur les tâ
 | ![Étoiles](docs/images/explorer-stars.png) | **Explorateur — Étoiles & Habitabilité** (`src/ui_explorer.py`) | Relations température stellaire ($T_\text{eff}$), insolation ($S_\oplus$) et zone habitable des systèmes hôtes. |
 | ![Tableur](docs/images/explorer-table.png) | **Explorateur — Tableur** (`src/ui_explorer.py`) | Tableur interactif filtré avec recherche par colonne, tri et export CSV direct. |
 | ![Dataset](docs/images/about-dataset.png) | **Informations sur le dataset** (`src/ui_about.py`) | KPI dynamiques, section **Conformité technique** avec liens GitHub/NASA/CSV, capture HD du CSV, dictionnaire des 24 variables et cache Parquet. |
+| ![Mode clair](docs/images/ui-light-mode.png) | **Mode clair** (`?theme=light`) | Thème clair haute lisibilité conforme **WCAG 2.1** ($\ge 4{,}5:1$), activable d'un clic depuis la barre latérale. |
+| ![Langue anglaise](docs/images/ui-lang-en.png) | **Interface en anglais (EN)** (`?lang=en`) | Traduction dynamique complète de l'interface, des libellés et des métriques (470 clés i18n). |
+| ![Langue tamoule](docs/images/ui-lang-ta.png) | **Interface en tamoul (தமிழ்)** (`?lang=ta`) | Bascule instantanée en tamoul sur l'ensemble de la navigation, des KPI et des boutons d'action. |
 
 ### 4.3 Anatomie d'une réponse de l'Assistant IA (5 blocs structurés)
 
