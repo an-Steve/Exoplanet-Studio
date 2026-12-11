@@ -1,12 +1,14 @@
-![Logo Université Paris 8](docs/images/logo_paris8.svg)
+<img src="docs/images/logo_paris8.svg" alt="Logo Université Paris 8" align="right" height="44" />
 
 # Rapport de projet — Analyste de données augmenté (*Exoplanet Studio*)
 
-**Étudiant :** ANTON NELCON Steve · **Formation :** Master 2 I2A — Université Paris 8  
-**Cours :** *Agentic DataViz* & *Agentic AI* (Enseignant : Pr Mehdi Ammi)  
-**Domaine :** Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*, table `pscomppars`)  
-**Dépôt GitHub :** [github.com/an-Steve/Exoplanet-Studio](https://github.com/an-Steve/Exoplanet-Studio)  
-**Sources :** [Table `PSCompPars` (NASA)](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars) · [`data/exoplanets.csv`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv) · [Fiche de choix des données](fiche_choix_donnees.md)
+| Information | Détail |
+| :--- | :--- |
+| **Étudiant & Formation** | **ANTON NELCON Steve** · Master 2 I2A — Université Paris 8 |
+| **Cours** | *Agentic DataViz* & *Agentic AI* (Enseignant : Pr Mehdi Ammi) |
+| **Domaine** | Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*, table `pscomppars`) |
+| **Dépôt GitHub** | [github.com/an-Steve/Exoplanet-Studio](https://github.com/an-Steve/Exoplanet-Studio) |
+| **Sources** | [Table `PSCompPars` (NASA)](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars) · [`data/exoplanets.csv`](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv) · [Fiche de choix des données](fiche_choix_donnees.md) |
 
 ---
 
