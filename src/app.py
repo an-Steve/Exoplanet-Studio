@@ -1115,11 +1115,11 @@ def main() -> None:
     root_dir = Path(__file__).resolve().parent.parent
     is_fr = lang == "fr"
     deliverables = (
-        ("Fiche de choix (PDF)" if is_fr else "Data Choice (PDF)", "fiche_choix_donnees.pdf", "application/pdf", ":material/picture_as_pdf:", "footer_dl_fiche_pdf"),
+        ("Fiche de choix (PDF)" if is_fr else "Data Choice (PDF)", "fiche_choix_donnes_Steve.pdf", "application/pdf", ":material/picture_as_pdf:", "footer_dl_fiche_pdf"),
         ("Fiche de choix (MD)" if is_fr else "Data Choice (MD)", "fiche_choix_donnees.md", "text/markdown", ":material/description:", "footer_dl_fiche_md"),
-        ("Rapport (PDF)" if is_fr else "Report (PDF)", "rapport.pdf", "application/pdf", ":material/picture_as_pdf:", "footer_dl_rapport_pdf"),
+        ("Rapport (PDF)" if is_fr else "Report (PDF)", "rapport_MiniProjet_ANTONNELCON_Steve.pdf", "application/pdf", ":material/picture_as_pdf:", "footer_dl_rapport_pdf"),
         ("Rapport (MD)" if is_fr else "Report (MD)", "rapport.md", "text/markdown", ":material/description:", "footer_dl_rapport_md"),
-        ("Notebook (.ipynb)", "notebooks/01_exploration.ipynb", "application/x-ipynb+json", ":material/code:", "footer_dl_notebook"),
+        ("Notebook (.ipynb)", "notebooks/01_exploration_ANTONNELCON_Steve.ipynb", "application/x-ipynb+json", ":material/code:", "footer_dl_notebook"),
     )
     st.divider()
     foot_cols = st.columns(len(deliverables), gap="small")

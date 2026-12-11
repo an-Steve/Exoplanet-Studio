@@ -579,7 +579,7 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
         scenarios_md_ok = (root_dir / "scenarios" / "scenarios.md").exists()
         scenarios_html_ok = (root_dir / "scenarios" / "S3_dashboard.html").exists()
         rapport_md_ok = (root_dir / "rapport.md").exists()
-        rapport_pdf_ok = (root_dir / "rapport.pdf").exists()
+        rapport_pdf_ok = (root_dir / "rapport_MiniProjet_ANTONNELCON_Steve.pdf").exists()
 
         c_crit = t("about_comp_col_criterion", lang)
         c_req = t("about_comp_col_req", lang)
@@ -647,7 +647,7 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
                 + "\n"
                 f"- {'[x]' if rapport_pdf_ok else '[ ]'} **Rapport PDF (`rapport.md` → PDF)** : "
                 + (
-                    "`rapport.pdf` prêt pour Moodle."
+                    "`rapport_MiniProjet_ANTONNELCON_Steve.pdf` prêt pour Moodle."
                     if rapport_pdf_ok
                     else (
                         "`rapport.md` présent : renseigner le lien du dépôt Git (`https://github.com/an-Steve/Exoplanet-Studio`) puis exporter en **PDF** pour Moodle."
@@ -677,7 +677,7 @@ def render_about(df: pd.DataFrame, meta: dict) -> None:
                 + "\n"
                 f"- {'[x]' if rapport_pdf_ok else '[ ]'} **PDF Report (`rapport.md` → PDF)**: "
                 + (
-                    "`rapport.pdf` ready for Moodle."
+                    "`rapport_MiniProjet_ANTONNELCON_Steve.pdf` ready for Moodle."
                     if rapport_pdf_ok
                     else "`rapport.md` ready: fill in the Git repository URL (`https://github.com/an-Steve/Exoplanet-Studio`) and export to **PDF** for Moodle."
                 )

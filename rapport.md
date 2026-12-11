@@ -291,15 +291,15 @@ python src\rag.py
 python scenarios\run_scenarios.py
 ```
 
-### Notebook d'exploration (`notebooks/01_exploration.ipynb`)
+### Notebook d'exploration (`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`)
 
-Le notebook [`notebooks/01_exploration.ipynb`](notebooks/01_exploration.ipynb) (déjà exécuté de haut en bas sans erreur avec toutes ses sorties conservées) regroupe les 10 sections du cahier des charges : contexte et questions métier, source (`data/SOURCE.md`), chargement et nettoyage de `data/exoplanets.csv`, 3 graphiques exploratoires Plotly, tests directs des 4 tools MCP (`mcp_exoplanet_server.py`), tests des 3 questions de l'agent (`agent.py` / `run_agent` avec `thread_id="test"`), génération du dashboard (`viz.py` -> `assets/dashboard.html`), limites et conclusion.
+Le notebook [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) (déjà exécuté de haut en bas sans erreur avec toutes ses sorties conservées) regroupe les 10 sections du cahier des charges ainsi qu'une **Partie Bonus** (questions multimodales avec génération d'images, comparaison des modèles LLM et schéma d'architecture) : contexte et questions métier, source (`data/SOURCE.md`), chargement et nettoyage de `data/exoplanets.csv`, 3 graphiques exploratoires Plotly commentés, tests directs des 4 tools MCP (`mcp_exoplanet_server.py`), tests des 3 questions de l'agent (`agent.py` / `run_agent` avec `thread_id="test"`), génération du dashboard (`viz.py` -> `assets/dashboard.html`), limites, conclusion et bannière finale.
 
-> **Important (choix du kernel dans l'éditeur) :** si vous relancez `notebooks/01_exploration.ipynb` dans VS Code ou Jupyter, sélectionnez bien le kernel **`.venv\Scripts\python.exe`** en haut à droite (et non le Python global) afin de disposer de `chromadb`, `mcp`, `langgraph` et `plotly` — sinon la recherche documentaire renverra `No module named 'chromadb'`. Assurez-vous également qu'Ollama (`llama3.2`) est démarré en local.
+> **Important (choix du kernel dans l'éditeur) :** si vous relancez `notebooks/01_exploration_ANTONNELCON_Steve.ipynb` dans VS Code ou Jupyter, sélectionnez bien le kernel **`.venv\Scripts\python.exe`** en haut à droite (et non le Python global) afin de disposer de `chromadb`, `mcp`, `langgraph` et `plotly` — sinon la recherche documentaire renverra `No module named 'chromadb'`. Assurez-vous également qu'Ollama (`llama3.2`) est démarré en local.
 
 ```powershell
 # Exécuter le notebook de haut en bas depuis le terminal (avec Ollama actif)
-.\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks\01_exploration.ipynb
+.\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks\01_exploration_ANTONNELCON_Steve.ipynb
 ```
 
 ---
@@ -329,6 +329,18 @@ La suite [`tests/test_projet.py`](https://github.com/an-Steve/Exoplanet-Studio/b
 ...
 TOUS LES TESTS DÉTERMINISTES SONT PASSÉS.
 ```
+
+### Scénarios de test de l'agent (3 questions — `run_agent` avec `thread_id="test"`)
+
+Dans la section 7 de [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb), l'agent LangGraph (`agent.py`) est évalué sur un enchaînement de **3 questions progressives** partageant le même `thread_id="test"` :
+
+| Scénario | Type | Question posée | Outils MCP appelés | Résultat observé |
+|---|---|---|---|---|
+| **Question 1** | Simple (1 outil) | *« Combien d'exoplanètes ont un rayon inférieur à 2 rayons terrestres ? »* | `['filtrer_et_compter']` | **1 798 exoplanètes** sur 6 473 confirmées (~27,78 % du catalogue). |
+| **Question 2** | Multi-outils | *« Quelle méthode de découverte a détecté le plus d'exoplanètes et quel est le rayon moyen (`pl_rade`) par méthode ? »* | `['filtrer_et_compter', 'statistiques']` | Identification de la méthode dominante (**Transit**) suivie de **Radial Velocity**, avec restitution des rayons moyens par méthode. |
+| **Question 3** | Suivi conversationnel | *« Et quelle est la médiane de la masse (`pl_bmasse`) pour la méthode Transit ? »* | `['filtrer_et_compter']` | Réutilisation du contexte précédent (`thread_id="test"`) pour cibler `Transit` et calculer la médiane de `pl_bmasse` (**1,43 $M_\oplus$** rapportée par `llama3.2:latest`). |
+
+> **Extension multimodale (Partie Bonus du notebook) :** 3 questions complémentaires portant sur **Mars**, **Saturne** et le système **TRAPPIST-1** produisent chacune une réponse factuelle vérifiée (`src/facts_store.py` / catalogue NASA) accompagnée d'une **illustration astronomique générée** automatiquement via `src/media_sources.py`.
 
 ---
 
