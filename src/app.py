@@ -1119,9 +1119,10 @@ def main() -> None:
         ("Fiche de choix (MD)" if is_fr else "Data Choice (MD)", "fiche_choix_donnees.md", "text/markdown", ":material/description:", "footer_dl_fiche_md"),
         ("Rapport (PDF)" if is_fr else "Report (PDF)", "rapport.pdf", "application/pdf", ":material/picture_as_pdf:", "footer_dl_rapport_pdf"),
         ("Rapport (MD)" if is_fr else "Report (MD)", "rapport.md", "text/markdown", ":material/description:", "footer_dl_rapport_md"),
+        ("Notebook (.ipynb)", "notebooks/01_exploration.ipynb", "application/x-ipynb+json", ":material/code:", "footer_dl_notebook"),
     )
     st.divider()
-    foot_cols = st.columns(4, gap="small")
+    foot_cols = st.columns(len(deliverables), gap="small")
     for col, (lbl, fname, mime_type, icon_name, key_name) in zip(foot_cols, deliverables):
         fpath = root_dir / fname
         with col:
@@ -1129,7 +1130,7 @@ def main() -> None:
                 st.download_button(
                     label=lbl,
                     data=fpath.read_bytes(),
-                    file_name=fname,
+                    file_name=Path(fname).name,
                     mime=mime_type,
                     icon=icon_name,
                     use_container_width=True,
