@@ -295,6 +295,13 @@ Invoke-WebRequest -Uri "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query
 **Exoplanet Studio** couvre l'ensemble des **12 composants** du cahier des charges (*Agentic DataViz* et *Agentic AI*) avec **18 tests unitaires déterministes** validés (`python tests/test_projet.py`).  
 **Perspectives :** persistance SQLite/PostgreSQL pour le checkpointer LangGraph, conteneurisation dédiée pour l'exécution Plotly multi-utilisateurs et mise à jour automatique du corpus TESS/JWST.
 
+```mermaid
+flowchart LR
+    D["Données NASA pscomppars<br/>6 473 exoplanètes · 24 colonnes<br/>+ Corpus 68 pages (ChromaDB)"] --> A["Cœur Agentic AI & DataViz<br/>LangGraph + Serveur MCP stdio<br/>+ Pipeline Plotly isolé (AST)"]
+    A --> V["Garanties & Validation<br/>0 chiffre inventé · Citations exactes<br/>Validation HITL · 18 tests OK"]
+    V --> P["Perspectives d'évolution<br/>Persistance SQLite / PostgreSQL<br/>Sandbox conteneurisée · Corpus TESS/JWST"]
+```
+
 ---
 
 ## Licence & Contacts
