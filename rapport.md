@@ -288,6 +288,17 @@ python src\rag.py
 python scenarios\run_scenarios.py
 ```
 
+### Notebook d'exploration (`notebooks/01_exploration.ipynb`)
+
+Le notebook [`notebooks/01_exploration.ipynb`](notebooks/01_exploration.ipynb) (déjà exécuté de haut en bas sans erreur avec toutes ses sorties conservées) regroupe les 10 sections du cahier des charges : contexte et questions métier, source (`data/SOURCE.md`), chargement et nettoyage de `data/exoplanets.csv`, 3 graphiques exploratoires Plotly, tests directs des 4 tools MCP (`mcp_exoplanet_server.py`), tests des 3 questions de l'agent (`agent.py` / `run_agent` avec `thread_id="test"`), génération du dashboard (`viz.py` -> `assets/dashboard.html`), limites et conclusion.
+
+> **Important (choix du kernel dans l'éditeur) :** si vous relancez `notebooks/01_exploration.ipynb` dans VS Code ou Jupyter, sélectionnez bien le kernel **`.venv\Scripts\python.exe`** en haut à droite (et non le Python global) afin de disposer de `chromadb`, `mcp`, `langgraph` et `plotly` — sinon la recherche documentaire renverra `No module named 'chromadb'`. Assurez-vous également qu'Ollama (`llama3.2`) est démarré en local.
+
+```powershell
+# Exécuter le notebook de haut en bas depuis le terminal (avec Ollama actif)
+.\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks\01_exploration.ipynb
+```
+
 ---
 
 ## 9. Tests déterministes et Vérification

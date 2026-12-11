@@ -207,6 +207,17 @@ python src\rag.py
 python scenarios\run_scenarios.py
 ```
 
+### Notebook d'exploration (`notebooks/01_exploration.ipynb`)
+
+Le notebook [`notebooks/01_exploration.ipynb`](notebooks/01_exploration.ipynb) est déjà exécuté de haut en bas sans erreur (sorties conservées) et couvre l'exploration, le nettoyage, les 3 graphiques Plotly, les tests des 4 tools MCP (`mcp_exoplanet_server.py`), les 3 questions de l'agent (`agent.py`) et la génération de [`assets/dashboard.html`](assets/dashboard.html) (`viz.py`).
+
+> **Rappel (choix du kernel) :** si vous relancez `notebooks/01_exploration.ipynb` dans votre éditeur (VS Code / Jupyter), sélectionnez bien le kernel **`.venv\Scripts\python.exe`** en haut à droite (afin d'éviter l'erreur `No module named 'chromadb'` du Python global) et vérifiez qu'Ollama (`llama3.2`) est lancé.
+
+```powershell
+# Ré-exécuter le notebook complet depuis le terminal
+.\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks\01_exploration.ipynb
+```
+
 ## Choix des données (`02_choix_des_donnees.md`)
 
 Le choix complet est détaillé dans [fiche_choix_donnees.md](fiche_choix_donnees.md) ([version PDF](fiche_choix_donnees.pdf)) :
