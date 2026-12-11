@@ -138,10 +138,9 @@ RÈGLES IMPÉRATIVES :
 2. Si tu ne connais pas encore les noms exacts des colonnes, appelle d'abord `resumer_dataset`.
 3. Utilise `statistiques` pour les agrégations globales ou par groupe, et `filtrer_et_compter` pour les conditions (ex. `pl_rade < 2`, `disc_year > 2020`).
 4. Si une question dépasse le périmètre des données disponibles (par exemple une prédiction future pour l'an prochain, ou une colonne absente du dataset), explique clairement pourquoi les données ne permettent pas d'y répondre.
-5. Présente les chiffres clés en **gras** avec leurs unités exactes (`R⊕`, `M⊕`, jours, `K`, `pc`) et suis strictement la structure obligatoire 1. TEXTE → 2. IMAGE → 3. SCHÉMA (bloc ```chart``` JSON basé exclusivement sur les résultats MCP ou ```mermaid```) → 4. SOURCES (`[1] NASA Exoplanet Archive (table pscomppars)`).
+5. Présente les chiffres clés en **gras** avec leurs unités exactes (`R⊕`, `M⊕`, jours, `K`, `pc`) de façon claire et structurée, sans méta-commentaires.
 6. Réponds dans la langue de la question (français, anglais, tamoul / தமிழ், espagnol, allemand, italien, etc.).
 """
-    + CONSIGNE_VISUELS_INLINE
     + CONSIGNE_RELANCE_CONVERSATIONNELLE
 )
 
@@ -1018,9 +1017,9 @@ def _normaliser_texte_outil_mcp(resultat: Any) -> str:
 
 async def construire_graphe():
     """Charge les outils depuis le serveur MCP, crée les nœuds et compile le StateGraph avec checkpointer."""
-    llm_routeur = get_llm(temperature=0.0, max_tokens=200, timeout=90)
-    llm = get_llm(temperature=0.2, max_tokens=1400, timeout=120)
-    llm_viz = get_llm(temperature=0.0, max_tokens=1100, timeout=120)
+    llm_routeur = get_llm(temperature=0.0, max_tokens=150, timeout=180)
+    llm = get_llm(temperature=0.1, max_tokens=700, timeout=240)
+    llm_viz = get_llm(temperature=0.0, max_tokens=1100, timeout=180)
 
     liste_outils = await CLIENT_MCP.get_tools()
     outils = {o.name: o for o in liste_outils}
@@ -1103,7 +1102,7 @@ async def construire_graphe():
             f"{contexte}\n\n"
             f"DERNIÈRE DEMANDE À ROUTER : {derniere}"
         )
-        decision: Route = structurer(llm_routeur, Route, consigne, essais=3)
+        decision: Route = structurer(llm_routeur, Route, consigne, essais=2)
         return {
             "destination": decision.destination,
             "raisonnement_routeur": decision.raisonnement,
@@ -1205,7 +1204,7 @@ async def construire_graphe():
             texte_final or "Aucune réponse documentaire produite.",
             demande=demande,
             branche="documentation",
-            llm=llm,
+            llm=None,
             traces=traces,
             fiche_verifiee=fiche_verifiee,
         )
@@ -1214,7 +1213,7 @@ async def construire_graphe():
             texte_final,
             demande=demande,
             branche="documentation",
-            llm=llm,
+            llm=None,
         )
 
         return {
@@ -1237,14 +1236,14 @@ async def construire_graphe():
             texte_final,
             demande=demande,
             branche="analyse",
-            llm=llm,
+            llm=None,
             traces=traces_analyse,
         )
         texte_final = _assurer_relance_formatee(
             texte_final,
             demande=demande,
             branche="analyse",
-            llm=llm,
+            llm=None,
         )
         return {
             "messages": [AIMessage(content=texte_final)],
