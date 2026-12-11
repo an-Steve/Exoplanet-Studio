@@ -13,26 +13,56 @@
 
 - **Notebook principal :** [`01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) ([lien direct GitHub](https://github.com/an-Steve/Exoplanet-Studio/blob/main/notebooks/01_exploration_ANTONNELCON_Steve.ipynb))
 
+---
+
 ## Cadre, Introduction et Objectifs
 
-**Exoplanet Studio** est une plateforme interactive d'exploration et d'analyse augmentée par IA du catalogue **NASA Exoplanet Archive** (`pscomppars`, **6 473 exoplanètes confirmées**, **24 colonnes**). Elle répond aux 12 composants du cahier des charges *Agentic DataViz* et *Agentic AI* :
-- **RAG sourcé (`68 pages`)** avec citations exactes `(fichier, page)` et refus honnête hors corpus ;
-- **Agent ReAct d'analyse** sans chiffre inventé (calculs exclusifs via le **serveur MCP `stdio`**) ;
-- **Pipeline DataViz autonome** (`pipeline(df, demande)`) : recommandation JSON *chain-of-thought*, code Plotly en exécution isolée (AST + builtins restreints), boucle de réparation bornée (≤ 3 essais), validation humaine (`interrupt`) et export HTML multi-figures ;
-- **Explorateur visuel WebGL** (12 types de graphiques, filtres synchronisés, export PNG/SVG/HTML), **Médiathèque d'archives NASA**, design sombre/clair **WCAG 2.1** ($\ge 4{,}5:1$) et **sélecteur multi-modèles Ollama** à chaud.
+### Introduction — L'ère de l'exoplanétologie
+
+Depuis la confirmation des premières planètes hors du Système solaire dans les années 1990, l'exploration spatiale a profondément transformé notre compréhension de l'Univers. Portée par des télescopes spatiaux emblématiques — **Kepler**, **TESS** et plus récemment le **JWST** — ainsi que par des observatoires au sol de haute précision, la recherche exoplanétaire est passée de quelques détections isolées à plusieurs milliers de mondes confirmés.
+
+Cette richesse observationnelle s'accompagne toutefois d'une grande complexité : chaque planète est décrite par de multiples paramètres orbitaux, physiques et stellaires (période orbitale, rayon, masse, excentricité, température d'équilibre, insolation, type spectral de l'étoile hôte), souvent marqués par des biais instrumentaux et des données incomplètes. Explorer ces catalogues nécessite donc de combiner **visualisation interactive** et **analyse scientifique outillée**.
+
+### Cadre du projet
+
+Réalisé dans le cadre du **Master 2 Intelligence Artificielle et Apprentissage (I2A)** à l'**Université Paris 8** (*Laboratoire LIASD, EA 4383*) pour les enseignements *Agentic DataViz* et *Agentic AI* (Pr Mehdi Ammi), **Exoplanet Studio** est une plateforme interactive d'exploration et d'analyse augmentée par IA du catalogue officiel **NASA Exoplanet Archive**.
+
+Le projet associe une application **Streamlit** multipage, une orchestration multi-agents **LangGraph**, un **serveur MCP (`stdio`)** garantissant des calculs exacts sur les données réelles, une base vectorielle **ChromaDB** pour le RAG sourcé et un pipeline **DataViz autonome** à exécution isolée.
+
+### Objectifs
+
+- **Explorer visuellement les exoplanètes** grâce à 12 types de graphiques interactifs WebGL (diagrammes masse–rayon, bandes de Fulton, zone habitable, évolution temporelle) et une médiathèque d'archives NASA.
+- **Fiabiliser les réponses documentaires (RAG)** sur un corpus scientifique de **68 pages**, avec citations exactes `(fichier, page)` et refus honnête hors corpus.
+- **Garantir des analyses chiffrées sans hallucination** via un **agent ReAct** qui délègue tous ses calculs au **serveur MCP `stdio`**.
+- **Automatiser la génération de dashboards** avec un **pipeline DataViz autonome** (`pipeline(df, demande)`) : recommandation JSON *chain-of-thought*, génération de code Plotly en sandbox AST, boucle de réparation bornée ($\le 3$ essais), validation humaine (`interrupt`) et export HTML multi-figures.
+- **Respecter l'accessibilité et la portabilité** : interface bilingue/trilingue (FR / EN / தமிழ்), thèmes sombre et clair conformes **WCAG 2.1** ($\ge 4{,}5:1$) et bascule multi-modèles **Ollama** à chaud.
+
+### Chiffres clés & informations de la base de données
+
+| Caractéristique | Valeur / Détail |
+| --- | --- |
+| **Source officielle** | **NASA Exoplanet Archive** — Table `pscomppars` ([Portail NASA](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars)) |
+| **Fichier local** | [`data/exoplanets.csv`](data/exoplanets.csv) ([lien direct GitHub](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv)) |
+| **Licence** | **NASA Open Data** (Domaine public) |
+| **Volume total** | **6 473** exoplanètes confirmées · **4 865** étoiles hôtes distinctes |
+| **Schéma des données** | **24 colonnes** (**17** numériques · **7** catégorielles) · **5,9 %** de valeurs manquantes |
+| **Période couverte** | **1992 – 2026** (`disc_year`) |
+| **Méthodes de découverte** | **11** méthodes — dominées par *Transit* (**4 800**), *Radial Velocity* (**1 204**), *Microlensing* (**296**), *Imaging* (**99**) |
+| **Petites planètes ($< 2\,R_\oplus$)** | **1 798** exoplanètes (autour du fossé des rayons de Fulton) |
+| **Corpus documentaire (RAG)** | **4 documents** (**68 pages** · **324 morceaux** indexés dans `chroma_db/` via `ONNXMiniLM_L6_V2`) |
 
 ---
 
 ## Aperçu visuel complet
 
 | Page | Capture |
-|------|---------|
-| **Accueil** – tableau de bord d’introduction | ![Accueil](docs/images/home-overview.png) |
+| --- | --- |
+| **Accueil** – tableau de bord d'introduction | ![Accueil](docs/images/home-overview.png) |
 | **Assistant IA** – vue principale (texte → image → schéma → sources) | ![Assistant IA – accueil](docs/images/assistant-home.png) |
 | **Conversation IA** – échange complet avec actions | ![Assistant IA – chat](docs/images/assistant-chat.png) |
 | **Explorateur visuel – Assistant de choix (wizard)** | ![Wizard](docs/images/explorer-wizard.png) |
 | **Explorateur visuel – Dashboard IA (lavande Recap)** | ![Dashboard IA](docs/images/explorer-dashboard-ai.png) |
-| **Explorateur visuel – Vue d’ensemble** | ![Vue d’ensemble](docs/images/explorer-overview.png) |
+| **Explorateur visuel – Vue d'ensemble** | ![Vue d'ensemble](docs/images/explorer-overview.png) |
 | **Explorateur visuel – Diagrammes physiques (WebGL)** | ![Diagrammes physiques](docs/images/explorer-physics.png) |
 | **Explorateur visuel – Étoiles & Habitabilité** | ![Étoiles & Habitabilité](docs/images/explorer-stars.png) |
 | **Explorateur visuel – Tableur** | ![Tableur](docs/images/explorer-table.png) |
@@ -46,92 +76,22 @@
 
 ## Fonctionnalités principales
 
-- **Assistant IA** : analyse de la requête, détection d’ambiguïté, suggestions de graphiques (12 types avec mini‑SVG), génération **instantanée** du tableau de bord (≤ 0.3 s) grâce à un moteur serveur sécurisé.
-- **Dashboard IA** :
-  - Carte **lavande** « Récap de votre demande » contenant : texte de la demande, graphique choisi, périmètre, mots‑clés interactifs, boutons *Modifier*, *Revoir les exemples*, *Réinitialiser*.
-  - Analyse en 3 lignes avec **Lecture du graphique** (chiffres clés en gras) et badges de compatibilité.
-  - Export PNG / SVG par graphique, export HTML autonome contenant toutes les figures.
-- **Explorateur visuel** :
-  - 12 types de visualisations (scatter WebGL, histogramme, box, heatmap, donut …) avec palette sémantique (température : chaud/froid, catégories daltonisme‑safe, bandes de Fulton, zone habitable).
-  - Contrôle du **périmètre** (jeu complet ou filtré) et du **clipping** des valeurs extrêmes (P99).
-  - Barres d’actions sous chaque réponse : *Écouter / Arrêter*, *Copier*, *Partager*, *Régénérer*, *Export PDF*, *… Plus*.
-  - Navigation via **segmented control** – le panneau du wizard apparaît immédiatement sous le champ d’entrée sans scroll.
-- **Archives NASA** : recherche texte et API, import d’images (≤ 10 Mo), déduplication SHA‑256, miniatures WebP, filtres tags.
-- **Multilingue** : FR / EN / தமிழ், traduction dynamique des libellés.
-- **Sélecteur multi-modèles IA** : `llama3.2:latest` par défaut (rapide en local), avec bascule à chaud dans la barre latérale entre les modèles Ollama disponibles (`llama3.2:latest`, `qwen2.5:1.5b`, `llama3.2:1b`, `gemma4:e2b`, `qwen3:8b`).
-- **Livrables intégrés** : boutons de téléchargement direct en pied de page (`fiche_choix_donnees.pdf/md` et `rapport.pdf/md`).
-- **Accessibilité** : aucune injection HTML, `DOMPurify`, `aria‑label` sur les graphiques, contraste suffisant.
-- **Tests déterministes** : 18 tests unitaires couvrant le dataset, le pipeline RAG, les visualisations et l’interface.
+- **Assistant IA & Validation Humaine (HITL)** : détection d'ambiguïté, routage structuré, lecture audio, export PDF, citations sourcées et validation humaine (`interrupt`) avant export des dashboards.
+- **Dashboard IA** : carte *Récap de votre demande* (graphique choisi, périmètre, mots-clés interactifs, boutons *Modifier* / *Réinitialiser*), lecture synthétique avec chiffres clés et export PNG / SVG / HTML autonome.
+- **Explorateur visuel WebGL** : 12 types de visualisations (scatter WebGL, histogramme, box, heatmap, donut…), palettes sémantiques daltonisme-safe (température, bandes de Fulton, zone habitable), contrôle du périmètre et clipping P99.
+- **Archives NASA** : recherche texte et API, import d'images ($\le 10\text{ Mo}$), déduplication SHA-256, miniatures WebP et filtres par tags.
+- **Multilingue & Accessibilité** : interface FR / EN / தமிழ், thèmes sombre/clair conformes WCAG 2.1, protection `DOMPurify` et attributs `aria-label`.
+- **Sélecteur multi-modèles IA** : bascule à chaud dans la barre latérale entre les modèles Ollama locaux (`llama3.2:latest` par défaut) ou une API OpenAI-compatible via `.env`.
+- **Qualité & Tests** : 18 tests unitaires déterministes (`tests/test_projet.py`) couvrant le dataset, le RAG, les visualisations et l'interface sans appel LLM.
 
 ---
 
-## Installation pas à pas (Windows)
-
-```powershell
-# 1 Cloner le dépôt
-git clone https://github.com/anSteve/Exoplanet-Studio.git
-cd Exoplanet-Studio
-
-# 2 Créer lenvironnement virtuel
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-
-# 3 Installer les dépendances
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-
-# 4 Configurer le LLM (ex. Ollama)
-ollama pull llama3.2
-Copy-Item .env.example .env
-# Modifier .env  LLM_BASE_URL, LLM_MODEL, etc.
-
-# 5 Lancer les tests (tout doit passer)
-python tests\test_projet.py
-
-# 6 Démarrer lapplication
-python -m streamlit run app.py
-```
-
-Ouvrez votre navigateur sur `http://localhost:8509` (ou le port affiché).  Le thème sombre est activé par défaut; utilisez le sélecteur davatars en hautàdroite pour passer au clair.
-
-### Dataset & fichier CSV
-
-Le fichier CSV est déjà inclus dans le dépôt ([`data/exoplanets.csv`](data/exoplanets.csv)). Vous pouvez également consulter la page source officielle où ces données ont été extraites ou retélécharger le CSV directement depuis le **NASA Exoplanet Archive** (table `pscomppars`) :
-
-- **Page source du dataset (table interactive NASA `pscomppars`) :** [NASA Exoplanet Archive — Table `PSCompPars`](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PSCompPars)
-- **Documentation officielle des colonnes :** [API PS Columns (NASA)](https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html)
-- **Fichier CSV du dépôt :** [`data/exoplanets.csv`](data/exoplanets.csv) ([lien direct GitHub](https://github.com/an-Steve/Exoplanet-Studio/blob/main/data/exoplanets.csv))
-- **Téléchargement CSV direct (API TAP NASA) :** [NASA Exoplanet Archive — `pscomppars` CSV](https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,hostname,sy_snum,sy_pnum,discoverymethod,disc_year,disc_locale,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_bmassprov,pl_orbeccen,pl_insol,pl_eqt,st_spectype,st_teff,st_rad,st_mass,st_met,st_logg,sy_dist,sy_vmag+from+pscomppars&format=csv)
-- **Portail officiel :** [exoplanetarchive.ipac.caltech.edu](https://exoplanetarchive.ipac.caltech.edu/)
-
-```powershell
-# (Optionnel) Retélécharger data\exoplanets.csv depuis l'API TAP NASA
-Invoke-WebRequest -Uri "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,hostname,sy_snum,sy_pnum,discoverymethod,disc_year,disc_locale,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_bmassprov,pl_orbeccen,pl_insol,pl_eqt,st_spectype,st_teff,st_rad,st_mass,st_met,st_logg,sy_dist,sy_vmag+from+pscomppars&format=csv" -OutFile "data\exoplanets.csv"
-```
-
----
-
-## 1. Conformité technique (Code & Données)
-
-**Données & Corpus (`02_choix_des_donnees.md`) — Conforme ✓**
-
-| Critère | Exigence minimale | Valeur du projet | Statut |
-| --- | --- | --- | --- |
-| **Lignes du dataset** ([`data/exoplanets.csv`](data/exoplanets.csv)) | $\ge 1\,000$ | **6 473** exoplanètes confirmées | OK ✓ |
-| **Colonnes numériques** | $\ge 3$ | **17** colonnes numériques | OK ✓ |
-| **Colonnes catégorielles** | $\ge 2$ | **7** colonnes catégorielles | OK ✓ |
-| **Corpus documentaire** ([`data/corpus/`](data/corpus/)) | $\ge 20$ pages | **68 pages** (4 sources · indexées dans `chroma_db/`) | OK ✓ |
-| **Licence du dataset** | Licence ouverte | **NASA Open Data** (Domaine public) | OK ✓ |
-| **Fiche de choix** ([`fiche_choix_donnees.md`](fiche_choix_donnees.md)) | Domaine, sources, 3 questions | Complétée ([version PDF](fiche_choix_donnees.pdf)) | OK ✓ |
-
----
-
-## Architecture (mermaid)
+## Architecture & Composants
 
 ```mermaid
 flowchart TD
     U[Interface Streamlit<br/>src/app.py] --> G[StateGraph LangGraph<br/>InMemorySaver + thread_id]
-    G --> MEM[resumer_historique<br/>résumé si > 8 messages]
+    G --> MEM[resumer_historique<br/>résumé si > 8 messages]
     MEM --> R{routeur Pydantic<br/>raisonnement + destination}
     R -->|documentation| D[Agent RAG]
     R -->|analyse| A[Agent ReAct d'analyse]
@@ -141,7 +101,7 @@ flowchart TD
     V --> M
     V -->|figures ok| H{valider<br/>interrupt}
     V -->|échec après 3 essais| END([END])
-    H -->|ok| EXP[export<br/>Dashboard HTML multi‑figures]
+    H -->|ok| EXP[export<br/>Dashboard HTML multi-figures]
     H -->|remarque| V
     D --> END
     A --> END
@@ -154,9 +114,20 @@ flowchart TD
 | --- | --- | --- |
 | **Serveur MCP (`stdio`)** | [`src/mcp_server.py`](src/mcp_server.py) | Expose les 4 outils (`resumer_dataset`, `statistiques`, `filtrer_et_compter`, `chercher_documentation`) avec arguments bornés et erreurs lisibles. |
 | **RAG & Embeddings** | [`src/rag.py`](src/rag.py) | Extraction PDF/TXT (68 pages), découpage (`900` car. / `180` de recouvrement), indexation ChromaDB (`ONNXMiniLM_L6_V2`) + rappel lexical hybride. |
-| **Pipeline DataViz autonome** | [`src/viz_pipeline.py`](src/viz_pipeline.py) | Appelable seul (`pipeline(df, demande)`). Résumé compact → recommandation JSON (CoT) → code Plotly → exécution isolée (AST + builtins restreints) → réparation (≤ 3 essais) → export HTML multi-figures. |
-| **Graphe LangGraph** | [`src/graph.py`](src/graph.py) | `StateGraph` avec checkpointer `InMemorySaver` (`thread_id`), résumé automatique > 8 messages, routeur Pydantic `Route`, agents ReAct bornés (`recursion_limit`) et validation humaine `interrupt` / `Command(resume=...)`. |
+| **Pipeline DataViz autonome** | [`src/viz_pipeline.py`](src/viz_pipeline.py) | Appelable seul (`pipeline(df, demande)`). Résumé compact → recommandation JSON (CoT) → code Plotly → exécution isolée (AST + builtins restreints) → réparation ($\le 3$ essais) → export HTML multi-figures. |
+| **Graphe LangGraph** | [`src/graph.py`](src/graph.py) | `StateGraph` avec checkpointer `InMemorySaver` (`thread_id`), résumé automatique $> 8$ messages, routeur Pydantic `Route`, agents ReAct bornés (`recursion_limit`) et validation humaine `interrupt` / `Command(resume=...)`. |
 | **Interface Streamlit** | [`src/app.py`](src/app.py) | Application multi-pages (Accueil, Assistant IA, Explorateur visuel WebGL, Informations sur le dataset, Archives NASA) avec thèmes sombre/clair et i18n (FR / EN / தமிழ்). |
+
+### Modèles IA configurés & stratégie multi-modèles
+
+| Modèle | Taille | Latence locale | Usage recommandé |
+| --- | --- | --- | --- |
+| **`llama3.2:latest`** *(défaut Ollama)* | 2,0 GB (3B) | Rapide (2–3× plus rapide que 8B) | Usage courant, RAG, analyse MCP & JSON |
+| **`qwen2.5:1.5b`** | 986 MB (1.5B) | Ultra-rapide | Démonstrations rapides sur CPU |
+| **`llama3.2:1b`** | 1,3 GB (1B) | Ultra-rapide | Questions simples et tests rapides |
+| **`gemma4:e2b`** | 4,6 GB | Moyenne | Synthèse documentaire |
+| **`qwen3:8b`** | 5,2 GB (8B) | Plus lente | Génération Plotly complexe (`reasoning_effort="none"`) |
+| **API OpenAI-compatible** | Cloud | Quasi instantanée (1–3 s) | Démonstration haute performance via `.env` |
 
 ### Structure du dépôt
 
@@ -202,10 +173,41 @@ Exoplanet-Studio/
     ├── fiche_choix_donnes_Steve.pdf        Version PDF de la fiche de choix
     ├── rapport.md                          Rapport de synthèse (DataViz + Agentic AI)
     ├── rapport_MiniProjet_ANTONNELCON_Steve.pdf  Version PDF paginée du rapport
-    └── questions_oral_ANTONNELCON_Steve.pdf      Réponses préparées aux questions d'oral (section 7)
+    └── questions_oral_ANTONNELCON_Steve.pdf      Réponses préparées aux questions d'oral
 ```
 
-### Commandes utiles
+---
+
+## Installation & Utilisation (Windows)
+
+```powershell
+# 1. Cloner le dépôt
+git clone https://github.com/an-Steve/Exoplanet-Studio.git
+cd Exoplanet-Studio
+
+# 2. Créer l'environnement virtuel
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 3. Installer les dépendances
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+
+# 4. Configurer le LLM (ex. Ollama)
+ollama pull llama3.2
+Copy-Item .env.example .env
+# Modifier .env : LLM_BASE_URL, LLM_MODEL, etc.
+
+# 5. Lancer les tests (18 tests unitaires)
+python tests\test_projet.py
+
+# 6. Démarrer l'application
+python -m streamlit run app.py
+```
+
+Ouvrez votre navigateur sur `http://localhost:8509` (ou le port affiché). Le thème sombre est activé par défaut ; utilisez le sélecteur en haut à droite pour passer au mode clair.
+
+### Commandes utiles & Notebook
 
 ```powershell
 # Vérifier l'installation et la connexion au LLM
@@ -216,30 +218,32 @@ python src\rag.py
 
 # Générer les traces des 5 scénarios de démonstration (S1 à S5)
 python scenarios\run_scenarios.py
-```
 
-### Notebook d'exploration (`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`)
-
-Le notebook [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) est déjà exécuté de haut en bas sans erreur (sorties conservées) et couvre l'exploration, le nettoyage, les 3 graphiques Plotly, les tests des 4 tools MCP (`mcp_exoplanet_server.py`), les 3 questions de l'agent (`agent.py`), la génération de [`assets/dashboard.html`](assets/dashboard.html) (`viz.py`), ainsi que la Partie Bonus (questions multimodales avec images, comparaison LLM et schéma d'architecture).
-
-> **Rappel (choix du kernel) :** si vous relancez `notebooks/01_exploration_ANTONNELCON_Steve.ipynb` dans votre éditeur (VS Code / Jupyter), sélectionnez bien le kernel **`.venv\Scripts\python.exe`** en haut à droite (afin d'éviter l'erreur `No module named 'chromadb'` du Python global) et vérifiez qu'Ollama (`llama3.2`) est lancé.
-
-```powershell
 # Ré-exécuter le notebook complet depuis le terminal
 .\.venv\Scripts\jupyter.exe nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks\01_exploration_ANTONNELCON_Steve.ipynb
+
+# (Optionnel) Retélécharger data\exoplanets.csv depuis l'API TAP NASA
+Invoke-WebRequest -Uri "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,hostname,sy_snum,sy_pnum,discoverymethod,disc_year,disc_locale,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_bmassprov,pl_orbeccen,pl_insol,pl_eqt,st_spectype,st_teff,st_rad,st_mass,st_met,st_logg,sy_dist,sy_vmag+from+pscomppars&format=csv" -OutFile "data\exoplanets.csv"
 ```
 
-## Choix des données (`02_choix_des_donnees.md`)
+> **Rappel (kernel du notebook) :** si vous relancez [`01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) dans VS Code / Jupyter, sélectionnez le kernel **`.venv\Scripts\python.exe`** en haut à droite et vérifiez qu'Ollama (`llama3.2`) est lancé. Le notebook est déjà exécuté de haut en bas avec toutes ses sorties conservées (exploration, nettoyage, 3 graphiques Plotly, 4 tools MCP, 3 questions agent, `assets/dashboard.html` et Partie Bonus).
 
-Le choix complet est détaillé dans [livrables/fiche_choix_donnees.md](livrables/fiche_choix_donnees.md) ([version PDF](livrables/fiche_choix_donnes_Steve.pdf)) :
+---
 
-| Élément | Détail |
-| --- | --- |
-| **Domaine** | Astronomie — Catalogue des exoplanètes confirmées (*NASA Exoplanet Archive*, table `pscomppars`) |
-| **Dataset (`data/exoplanets.csv`)** | **6 473 lignes** ($\ge 1\,000$) · Licence **NASA Open Data** (Domaine public) |
-| **Colonnes numériques (17, $\ge 3$)** | `pl_orbper`, `pl_orbsmax`, `pl_rade`, `pl_bmasse`, `pl_orbeccen`, `pl_insol`, `pl_eqt`, `st_teff`, `st_rad`, `st_mass`, `st_met`, `st_logg`, `sy_dist`, `sy_vmag`, `disc_year`, `sy_snum`, `sy_pnum` |
-| **Colonnes catégorielles (7, $\ge 2$)** | `discoverymethod`, `disc_locale`, `disc_facility`, `pl_bmassprov`, `st_spectype`, `hostname`, `pl_name` |
-| **Complémentarité Dataset ↔ Corpus** | Le corpus documente les unités et définitions exactes de `pscomppars` (`pl_bmassprov`, différences `ps` / `pscomppars`) tout en apportant l'interprétation astrophysique (fossé des rayons de Fulton entre $1{,}5$ et $2{,}0\,R_\oplus$, biais observationnels). |
+## Données, Corpus & Conformité
+
+### Conformité au cahier des charges (`02_choix_des_donnees.md`)
+
+| Critère | Exigence minimale | Valeur du projet | Statut |
+| --- | --- | --- | --- |
+| **Lignes du dataset** ([`data/exoplanets.csv`](data/exoplanets.csv)) | $\ge 1\,000$ | **6 473** exoplanètes confirmées | OK ✓ |
+| **Colonnes numériques (17)** | $\ge 3$ | `pl_orbper`, `pl_orbsmax`, `pl_rade`, `pl_bmasse`, `pl_orbeccen`, `pl_insol`, `pl_eqt`, `st_teff`, `st_rad`, `st_mass`, `st_met`, `st_logg`, `sy_dist`, `sy_vmag`, `disc_year`, `sy_snum`, `sy_pnum` | OK ✓ |
+| **Colonnes catégorielles (7)** | $\ge 2$ | `discoverymethod`, `disc_locale`, `disc_facility`, `pl_bmassprov`, `st_spectype`, `hostname`, `pl_name` | OK ✓ |
+| **Corpus documentaire** ([`data/corpus/`](data/corpus/)) | $\ge 20$ pages | **68 pages** (4 sources · 324 morceaux dans `chroma_db/`) | OK ✓ |
+| **Licence du dataset** | Licence ouverte | **NASA Open Data** (Domaine public) | OK ✓ |
+| **Fiche de choix** ([`fiche_choix_donnees.md`](livrables/fiche_choix_donnees.md)) | Domaine, sources, 3 questions | Complétée ([version PDF](livrables/fiche_choix_donnes_Steve.pdf)) | OK ✓ |
+
+**Complémentarité Dataset ↔ Corpus :** le corpus documente les unités et définitions exactes de `pscomppars` ([documentation API PS Columns](https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html), `pl_bmassprov`, différences `ps` / `pscomppars`) tout en apportant l'interprétation astrophysique (fossé des rayons de Fulton entre $1{,}5$ et $2{,}0\,R_\oplus$, biais observationnels).
 
 ### Trois questions types mobilisant les deux sources
 
@@ -259,28 +263,21 @@ Le choix complet est détaillé dans [livrables/fiche_choix_donnees.md](livrable
 | 4 | `04_christiansen_2025_nasa_exoplanet_archive.pdf` | Christiansen et al. (2025) — *The NASA Exoplanet Archive and ExoFOP: Data, Tools, and Usage* | [arXiv:2506.03299](https://arxiv.org/abs/2506.03299) | 18 |
 | **Total** | **4 documents** | **Indexés en 324 morceaux dans `chroma_db/` (`ONNXMiniLM_L6_V2`)** | [`data/corpus/` (GitHub)](https://github.com/an-Steve/Exoplanet-Studio/tree/main/data/corpus) | **68** |
 
-### Modèles IA configurés & stratégie multi-modèles
+---
 
-| Modèle | Taille | Latence locale | Usage recommandé |
-| --- | --- | --- | --- |
-| **`llama3.2:latest`** *(défaut Ollama)* | 2,0 GB (3B) | Rapide (2–3× plus rapide que 8B) | Usage courant, RAG, analyse MCP & JSON |
-| **`qwen2.5:1.5b`** | 986 MB (1.5B) | Ultra-rapide | Démonstrations rapides sur CPU |
-| **`llama3.2:1b`** | 1,3 GB (1B) | Ultra-rapide | Questions simples et tests rapides |
-| **`gemma4:e2b`** | 4,6 GB | Moyenne | Synthèse documentaire |
-| **`qwen3:8b`** | 5,2 GB (8B) | Plus lente | Génération Plotly complexe (`reasoning_effort="none"`) |
-| **API OpenAI-compatible** | Cloud | Quasi instantanée (1–3 s) | Démonstration haute performance via `.env` |
+## Documentation & Livrables
 
-### Documentation & livrables
-
-- [Notebook d'exploration, tests MCP & agent](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) — exploration, nettoyage, 3 graphiques Plotly, tests MCP, 3 questions agent, Partie Bonus et génération de [`assets/dashboard.html`](assets/dashboard.html).
 - [Réponses aux questions d'oral (PDF)](livrables/questions_oral_ANTONNELCON_Steve.pdf) — réponses détaillées aux 11 questions de la section 7 du cahier des charges.
 - [Source des données (`data/SOURCE.md`)](data/SOURCE.md) — URL, date de récupération, licence et dictionnaire des 24 colonnes.
 - [Schéma d'architecture (`assets/architecture.png`)](assets/architecture.png) — vue d'ensemble Streamlit → LangGraph → MCP stdio → Données.
+- [Dashboard Plotly généré (`assets/dashboard.html`)](assets/dashboard.html) — dashboard multi-graphiques généré par [`viz.py`](viz.py).
 - [Fiche de choix des données (MD)](livrables/fiche_choix_donnees.md) · [Version PDF](livrables/fiche_choix_donnes_Steve.pdf) — domaine, sources, justification et 3 questions types.
-- [Rapport complet du projet (MD)](livrables/rapport.md) · [Version PDF (18 pages)](livrables/rapport_MiniProjet_ANTONNELCON_Steve.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI, scénarios agent, piste d'amélioration et annexe.
+- [Rapport complet du projet (MD)](livrables/rapport.md) · [Version PDF (18 pages)](livrables/rapport_MiniProjet_ANTONNELCON_Steve.pdf) — cadre, captures d'écran, diagrammes, DataViz, Agentic AI, scénarios agent, pistes d'amélioration et annexe.
 - [Documentation pédagogique](docs/01_cahier_des_charges.md) — cahier des charges, architecture et grille d'évaluation.
 
-### Galerie des planètes & exoplanètes (issue de l'interface `Archives NASA`)
+---
+
+## Galerie des planètes & exoplanètes (Archives NASA)
 
 | Aperçu | Planète / Système | Description | Crédit & Source |
 | :---: | --- | --- | --- |
@@ -300,10 +297,10 @@ Le choix complet est détaillé dans [livrables/fiche_choix_donnees.md](livrable
 
 ---
 
-## Licence & contacts
+## Licence & Contacts
 
 Distribué sous licence **MIT** – voir le fichier [LICENSE](LICENSE).
 
-**Auteur** : Steve ANTON NELCON – [GitHub @an‑Steve](https://github.com/an‑Steve)
+**Auteur** : Steve ANTON NELCON – [GitHub @an-Steve](https://github.com/an-Steve)
 
-**Contact** : <antonsteve05@gmail.com>
+**Contact** : <antonsteve05@gmail.com>
