@@ -9,6 +9,10 @@
 [![MCP](https://img.shields.io/badge/MCP-stdio%20Server-0F172A)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
+## Lien du Notebook
+
+- **Notebook principal :** [`01_exploration_ANTONNELCON_Steve.ipynb`](notebooks/01_exploration_ANTONNELCON_Steve.ipynb) ([lien direct GitHub](https://github.com/an-Steve/Exoplanet-Studio/blob/main/notebooks/01_exploration_ANTONNELCON_Steve.ipynb))
+
 ## Cadre, Introduction et Objectifs
 
 **Exoplanet Studio** est une plateforme interactive d'exploration et d'analyse augmentée par IA du catalogue **NASA Exoplanet Archive** (`pscomppars`, **6 473 exoplanètes confirmées**, **24 colonnes**). Elle répond aux 12 composants du cahier des charges *Agentic DataViz* et *Agentic AI* :
