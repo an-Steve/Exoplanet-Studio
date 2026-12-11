@@ -293,6 +293,26 @@ python src\rag.py
 python scenarios\run_scenarios.py
 ```
 
+### Structure du dépôt (`Exoplanet-Studio/`)
+
+```text
+Exoplanet-Studio/
+├── README.md                   Documentation principale du projet
+├── requirements.txt            Dépendances Python
+├── app.py / agent.py / viz.py  Points d'entrée racine (Streamlit, Agent, Tool Dashboard)
+├── mcp_exoplanet_server.py     Serveur MCP racine (4 tools retournant str)
+├── notebooks/
+│   └── 01_exploration_ANTONNELCON_Steve.ipynb  Notebook complet (exploration, MCP, agent, bonus)
+├── assets/                     Schéma architecture.png & dashboard.html
+├── src/                        Cœur applicatif (app, graph, mcp_server, rag, viz_pipeline, llm, UI)
+├── data/                       exoplanets.csv (6 473 × 24), SOURCE.md, corpus/ (68 pages)
+├── chroma_db/                  Base vectorielle ChromaDB pré-indexée
+├── scenarios/                  README.md & run_scenarios.py (S1–S5)
+├── tests/                      test_projet.py (18 tests déterministes)
+├── docs/                       Cahier des charges, architecture, captures UI
+└── livrables/                  Fiches, rapport (MD/PDF) et questions d'oral (PDF)
+```
+
 ### Notebook d'exploration (`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`)
 
 Le notebook [`notebooks/01_exploration_ANTONNELCON_Steve.ipynb`](../notebooks/01_exploration_ANTONNELCON_Steve.ipynb) (déjà exécuté de haut en bas sans erreur avec toutes ses sorties conservées) regroupe les 10 sections du cahier des charges ainsi qu'une **Partie Bonus** (questions multimodales avec génération d'images, comparaison des modèles LLM et schéma d'architecture) : contexte et questions métier, source (`data/SOURCE.md`), chargement et nettoyage de `data/exoplanets.csv`, 3 graphiques exploratoires Plotly commentés, tests directs des 4 tools MCP (`mcp_exoplanet_server.py`), tests des 3 questions de l'agent (`agent.py` / `run_agent` avec `thread_id="test"`), génération du dashboard (`viz.py` -> `assets/dashboard.html`), limites, conclusion et bannière finale.

@@ -165,7 +165,7 @@ Exoplanet-Studio/
 ├── viz.py                      Tool local `@tool make_dashboard` -> `assets/dashboard.html`
 ├── mcp_exoplanet_server.py     Serveur MCP racine (4 tools retournant `str`)
 ├── notebooks/
-│   └── 01_exploration.ipynb    Exploration, nettoyage, tests MCP, agent et dashboard
+│   └── 01_exploration_ANTONNELCON_Steve.ipynb  Exploration, nettoyage, tests MCP, agent, dashboard & bonus
 ├── assets/
 │   ├── architecture.png        Schéma d'architecture du projet
 │   └── dashboard.html          Dashboard Plotly multi-graphiques généré par `viz.py`
@@ -188,6 +188,7 @@ Exoplanet-Studio/
 │   └── corpus/                 Corpus documentaire (68 pages, 4 sources)
 ├── chroma_db/                  Base vectorielle ChromaDB pré-indexée
 ├── scenarios/
+│   ├── README.md               Documentation des 5 scénarios (S1–S5)
 │   └── run_scenarios.py        Script reproductible des 5 scénarios (S1–S5)
 ├── tests/
 │   └── test_projet.py          18 tests unitaires déterministes (sans appel LLM)
