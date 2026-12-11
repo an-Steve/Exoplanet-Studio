@@ -306,8 +306,11 @@ flowchart LR
 
 ## Licence & Contacts
 
-Distribué sous licence **MIT** – voir le fichier [LICENSE](LICENSE).
-
-**Auteur** : Steve ANTON NELCON – [GitHub @an-Steve](https://github.com/an-Steve)
-
-**Contact** : <antonsteve05@gmail.com>
+| Élément | Détail |
+| --- | --- |
+| **Licence du code** | **MIT License** — Copyright © 2026 Steve ANTON NELCON ([`LICENSE`](LICENSE)) |
+| **Licence des données** | **NASA Open Data** — Domaine public (*NASA Exoplanet Archive*, table `pscomppars`) |
+| **Auteur** | **Steve ANTON NELCON** — Master 2 I2A, Université Paris 8 (Laboratoire LIASD, EA 4383) |
+| **Encadrement** | **Pr Mehdi Ammi** — Cours *Agentic DataViz* & *Agentic AI* |
+| **GitHub** | [@an-Steve](https://github.com/an-Steve) · [Dépôt Exoplanet-Studio](https://github.com/an-Steve/Exoplanet-Studio) |
+| **E-mail** | [antonsteve05@gmail.com](mailto:antonsteve05@gmail.com) |
