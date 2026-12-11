@@ -194,7 +194,7 @@ Exoplanet-Studio/
 ├── docs/                       Cahier des charges, architecture, captures UI
 ├── fiche_choix_donnees.md      Fiche de validation du dataset et du corpus
 ├── rapport.md                  Rapport de synthèse (DataViz + Agentic AI)
-└── questions_oral.pdf          Réponses préparées aux questions d'oral (section 7)
+└── questions_oral_ANTONNELCON_Steve.pdf  Réponses préparées aux questions d'oral (section 7)
 ```
 
 ### Commandes utiles
@@ -265,7 +265,7 @@ Le choix complet est détaillé dans [fiche_choix_donnees.md](fiche_choix_donnee
 ### Documentation & livrables
 
 - [Notebook d'exploration, tests MCP & agent](notebooks/01_exploration.ipynb) — exploration, nettoyage, 3 graphiques Plotly, tests MCP, 3 questions agent et génération de [`assets/dashboard.html`](assets/dashboard.html).
-- [Réponses aux questions d'oral (PDF)](questions_oral.pdf) — réponses détaillées aux 11 questions de la section 7 du cahier des charges.
+- [Réponses aux questions d'oral (PDF)](questions_oral_ANTONNELCON_Steve.pdf) — réponses détaillées aux 11 questions de la section 7 du cahier des charges.
 - [Source des données (`data/SOURCE.md`)](data/SOURCE.md) — URL, date de récupération, licence et dictionnaire des 24 colonnes.
 - [Schéma d'architecture (`assets/architecture.png`)](assets/architecture.png) — vue d'ensemble Streamlit → LangGraph → MCP stdio → Données.
 - [Fiche de choix des données (MD)](fiche_choix_donnees.md) · [Version PDF](fiche_choix_donnees.pdf) — domaine, sources, justification et 3 questions types.
